@@ -535,4 +535,61 @@ if __name__ == "__main__":
 
     print("\nRatio near 1: the paper's intervals are usable at this sample size.")
     print("Far from 1: the asymptotics have not kicked in - that is the")
-    print("coverage question the simulation chapter will answer properly.")
+    print("coverage question the simulation chapter will answer properly.") 
+    """
+Plot the weight shapes d(u) of the distortion risk measures, each tuned to
+the same capital as ES-85 on the severe-storm data (Table B of
+week1_distortions.py).
+
+Every risk measure here = weighted average of the sorted losses, and d(u)
+is the weight a loss at position u gets (u = 0 smallest, u = 1 largest).
+
+Requirements: pip install numpy matplotlib
+"""
+
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+
+N = 186                                   # severe storms, 1980-2023
+LAST = N / (N + 1)                        # position of the largest storm
+
+# parameters found by the matched-capital calibration (all give 5.72)
+TAU_ES = 0.85
+R_EXT = np.log(0.5) / np.log(0.924)       # extremile tau = 0.924 -> exponent r
+TAU_PH = 5.594
+
+
+def d_mean(u):      return np.ones_like(u)
+def d_ES(u):        return np.where(u > TAU_ES, 1 / (1 - TAU_ES), 0.0)
+def d_extremile(u): return R_EXT * u ** (R_EXT - 1)                    # = MINVAR
+def d_PH(u):        return (1 / TAU_PH) * (1 - u) ** (1 / TAU_PH - 1)  # = MAXVAR
+
+
+u = np.linspace(0.0005, 0.9995, 4000)
+
+fig, ax = plt.subplots(figsize=(9, 5.5))
+ax.plot(u, d_mean(u), color="grey", ls="--", lw=1.5, label="Mean (flat)")
+ax.plot(u, d_ES(u), lw=2.2, label="ES-85 (hard cut-off)")
+ax.plot(u, d_extremile(u), lw=2.2, label="Extremile = MINVAR (smooth ramp)")
+ax.plot(u, d_PH(u), lw=2.2, label="PH = MAXVAR (flat, then unbounded spike)")
+
+# where the data stop: weight to the right of this line has no storms behind it
+ax.axvline(LAST, color="black", lw=1)
+ax.axvspan(LAST, 1, color="red", alpha=0.12)
+ax.text(LAST - 0.01, 11.2, f"largest storm\nu = {N}/{N+1}",
+        ha="right", va="top", fontsize=9)
+
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 12)
+ax.set_xlabel("position u of a loss in the sorted sample  (0 = smallest, 1 = largest)")
+ax.set_ylabel("weight d(u)")
+ax.set_title("Weight shapes of risk measures with equal capital (5.72, severe storms)")
+ax.legend(loc="upper left", frameon=False)
+ax.grid(alpha=0.3)
+fig.tight_layout()
+
+out = Path(__file__).parent / "weight_shapes.png"
+fig.savefig(out, dpi=200)
+print(f"saved {out}")
+plt.show()
