@@ -1,15 +1,22 @@
 """
-WEEK 1 - everything in one script
-=================================
+THESIS ANALYSIS - all risk measures in one script
+=================================================
 Debrauwer, Gijbels & Herrmann (2025), "On a general class of functionals",
 Electronic Journal of Statistics 19, 2456-2510.  Data: NOAA billion-dollar
 disasters (events-US-1980-2024-Q4.csv, same folder as this script).
 
+The five risk measures of the thesis, all members of the meanimile class:
+  VaR        quantile loss, no distortion          (Corollary 3.12)
+  ES         square loss, ES distortion (cliff)    (eq. 18)
+  Extremile  square loss, K_tau distortion (ramp)  (eq. 18)
+  PH         square loss, PH distortion (spike)    (eq. 18)
+  Expectile  expectile loss, no distortion         (Cor. 3.14 = Holzmann-Klar, eq. 27)
+
 Running it prints, in order:
   PART 1  Replication of the paper's Tables 6, 7 and 8
-  PART 2  Distortion risk measures (Table A.3): same level and matched capital
+  PART 2  Same level, and matched capital for all five measures
   PART 3  Basel pair VaR-99 vs ES-97.5, and asymptotic vs bootstrap CIs
-  PART 4  Capital-level sweep (table)
+  PART 4  Capital-level sweep for all five measures (table)
 and saves + shows two figures in Vilnius University colours:
   capital_sweep.pdf/.png   relative CI width vs capital level
   weight_shapes.pdf/.png   the weight shapes of the risk measures
@@ -30,7 +37,9 @@ CSV_PATH = HERE / "events-US-1980-2024-Q4.csv"
 CPI_2023, CPI_2024 = 304.702, 313.689      # CPI-U annual averages
 Z = 1.96                                   # 95% normal quantile
 B = 2000                                   # bootstrap resamples
-GRID_MASS_MIN = 0.9                        # reliability threshold (own choice)
+GRID_MASS_MIN = 0.9      # distortions: reliable if >= 90% of the weight lies within the data
+MIN_TAIL_OBS = 10        # VaR, expectile: reliable if >= 10 observations lie above it
+                         # (both thresholds are own choices - state them in the thesis)
 rng = np.random.default_rng(2026)          # fixed seed -> reproducible bootstrap
 
 
@@ -41,10 +50,15 @@ VU_BURGUNDY, VU_PINK = "#78003F", "#E64164"
 VU_DARK_GREY, VU_LIGHT_GREY = "#414141", "#DCDCDC"
 SHOW_TITLES = True        # False for final thesis figures (caption replaces title)
 
+# two lighter tints of the VU colours are added because five lines are needed;
+# markers keep the lines distinguishable in black-and-white print
+VU_MID_GREY, VU_BURGUNDY_TINT = "#8C8C8C", "#B0607F"
 MEASURE_LOOK = {
-    "ES":        dict(color=VU_BURGUNDY,  marker="o"),
-    "Extremile": dict(color=VU_PINK,      marker="s"),
-    "PH":        dict(color=VU_DARK_GREY, marker="^"),
+    "VaR":       dict(color=VU_MID_GREY,      marker="D"),
+    "ES":        dict(color=VU_BURGUNDY,      marker="o"),
+    "Extremile": dict(color=VU_PINK,          marker="s"),
+    "PH":        dict(color=VU_DARK_GREY,     marker="^"),
+    "Expectile": dict(color=VU_BURGUNDY_TINT, marker="v"),
 }
 
 
@@ -129,7 +143,8 @@ def d_MAXVAR(u, t):
     return (1.0 / (t + 1.0)) * (1.0 - u) ** (-t / (t + 1.0))
 
 
-# name: (density, lower and upper bound of the parameter for calibration)
+# distortion families: (density, lower and upper bound of the parameter)
+# MINVAR and MAXVAR are kept only for the equivalence check in Part 2
 FAMILIES = {
     "ES":        (d_ES,        0.0, 0.999),
     "Extremile": (d_extremile, 0.5, 0.99999),
@@ -244,6 +259,114 @@ def bootstrap_width(x, estimator):
 
 
 # ===========================================================================
+# EXPECTILES (expectile loss, D(u) = u; variance Corollary 3.14, which the
+# paper's Remark 3.15 shows equals Holzmann & Klar (2016), eq. 27)
+# ===========================================================================
+def expectile_est(x, delta):
+    """Solves delta*E[(X-c)+] = (1-delta)*E[(c-X)+], i.e. the paper's
+    lambda*_{F_n}(c) = 0 for the expectile loss (Section 3.2, T*_n)."""
+    g = lambda c: delta * np.mean(np.maximum(x - c, 0)) \
+        - (1 - delta) * np.mean(np.maximum(c - x, 0))
+    return brentq(g, x.min(), x.max(), xtol=1e-12)
+
+
+def expectile_se(x, delta):
+    t0 = expectile_est(x, delta)
+    I = np.where(x >= t0, delta * (x - t0), -(1 - delta) * (t0 - x))
+    F = np.mean(x <= t0)
+    denom = delta * (1 - F) + (1 - delta) * F
+    return np.sqrt(np.mean(I ** 2) / denom ** 2 / len(x))
+
+
+# ===========================================================================
+# VaR FOR MATCHING: quantile interpolated between order statistics, so that
+# any capital target between two observations can be hit exactly
+# ===========================================================================
+def var_level_for(x, target):
+    """Quantile level p whose (interpolated) VaR equals target."""
+    x = np.sort(x)
+    if not (x[0] <= target <= x[-1]):
+        return None
+    return float(np.interp(target, x, positions(len(x))))
+
+
+def var_se_at(x, p):
+    t0 = np.interp(p, positions(len(x)), np.sort(x))
+    f = kde_paper_rule(x, t0)
+    return np.sqrt(p * (1 - p) / f ** 2 / len(x))
+
+
+# ===========================================================================
+# THE FIVE THESIS MEASURES, behind one common interface:
+#   est(x, p)        estimate at parameter p
+#   se(x, p)         asymptotic standard error
+#   match(x, target) parameter p giving the target capital (None if impossible)
+#   check(x, p)      (reliable?, short text) - when to trust the interval
+# ===========================================================================
+def _distortion(name):
+    d, lo, hi = FAMILIES[name]
+    if name == "ES":                     # beyond the last position ES has no weights
+        hi_fn = lambda x: len(x) / (len(x) + 1) - 1e-9
+    else:
+        hi_fn = lambda x: hi
+    return dict(
+        param="tau",
+        est=lambda x, p: e_M(x, d, p),
+        se=lambda x, p: se_eq18(x, d, p),
+        match=lambda x, target: calibrate(x, d, lo, hi_fn(x), target),
+        check=lambda x, p: (grid_mass(len(x), d, p) >= GRID_MASS_MIN,
+                            f"grid mass {grid_mass(len(x), d, p):.2f}"),
+    )
+
+
+def _tail_check(x, value):
+    """Reliable if enough observations lie above the estimated value."""
+    m = int(np.sum(x > value))
+    return m >= MIN_TAIL_OBS, f"{m} obs. above"
+
+
+def _var_check(x, p):
+    return _tail_check(x, np.interp(p, positions(len(x)), np.sort(x)))
+
+
+def _expectile_match(x, target):
+    if not (np.mean(x) <= target < x.max()):
+        return None
+    return brentq(lambda dl: expectile_est(x, dl) - target, 0.5, 1 - 1e-10, xtol=1e-12)
+
+
+MEASURES = {
+    "VaR": dict(param="p",
+                est=lambda x, p: float(np.interp(p, positions(len(x)), np.sort(x))),
+                se=var_se_at,
+                match=var_level_for,
+                check=_var_check),
+    "ES": _distortion("ES"),
+    "Extremile": _distortion("Extremile"),
+    "PH": _distortion("PH"),
+    "Expectile": dict(param="delta",
+                      est=expectile_est,
+                      se=expectile_se,
+                      match=_expectile_match,
+                      check=lambda x, p: _tail_check(x, expectile_est(x, p))),
+}
+THESIS_MEASURES = list(MEASURES)          # VaR, ES, Extremile, PH, Expectile
+
+
+def evaluate(x, name, target, param=None):
+    """Match measure `name` to the target capital and return its results.
+    If `param` is given, it is used directly (e.g. ES at its own level)."""
+    m = MEASURES[name]
+    p = param if param is not None else m["match"](x, target)
+    if p is None:
+        return None
+    est, se = m["est"](x, p), m["se"](x, p)
+    ok, note = m["check"](x, p)
+    return dict(param=p, est=est, lo=est - Z * se, hi=est + Z * se,
+                rel_width=2 * Z * se / est, reliable=ok, note=note)
+
+
+# ===========================================================================
 # PART 1 - REPLICATION OF TABLES 6, 7, 8
 # ===========================================================================
 PAPER_TABLE6 = {"Drought": (30, 334.8), "Flooding": (41, 190.2), "Freeze": (9, 36.0),
@@ -286,34 +409,48 @@ def part1(df, x):
 
 
 # ===========================================================================
-# PART 2 - DISTORTION RISK MEASURES: SAME LEVEL AND MATCHED CAPITAL
+# PART 2 - SAME LEVEL, AND MATCHED CAPITAL FOR ALL FIVE MEASURES
 # ===========================================================================
-def part2_row(x, name, d, p):
-    est, lo, hi = ci(e_M(x, d, p), se_eq18(x, d, p))
-    print(f"{name:<11}{p:>9.3f}{est:>8.2f}{f'[{lo:.2f}, {hi:.2f}]':>18}"
-          f"{(hi - lo) / est:>11.0%}{grid_mass(len(x), d, p):>11.2f}")
+def part2_row(name, p, est, lo, hi, note, pname="tau"):
+    print(f"{name:<11}{pname + ' = ' + f'{p:.3f}':>14}{est:>8.2f}"
+          f"{f'[{lo:.2f}, {hi:.2f}]':>18}{(hi - lo) / est:>11.0%}   {note}")
 
 
 def part2(x):
-    header = (f"{'measure':<11}{'param':>9}{'est':>8}{'95% CI':>18}"
-              f"{'rel. width':>12}{'grid mass':>11}")
+    header = (f"{'measure':<11}{'parameter':>14}{'est':>8}{'95% CI':>18}"
+              f"{'rel. width':>11}   reliability check")
     banner("PART 2A - SAME LEVEL tau (only ES and extremile share this scale)")
     print(header)
     for t in (0.85, 0.95):
         for name in ("ES", "Extremile"):
-            part2_row(x, name, FAMILIES[name][0], t)
+            m = MEASURES[name]
+            est, se = m["est"](x, t), m["se"](x, t)
+            part2_row(name, t, est, est - Z * se, est + Z * se, m["check"](x, t)[1])
         print()
 
     for t_ref in (0.85, 0.95):
         target = e_M(x, d_ES, t_ref)
         banner(f"PART 2B - MATCHED CAPITAL: every measure tuned to ES_{t_ref} = {target:.2f}")
         print(header)
-        for name, (d, lo, hi) in FAMILIES.items():
-            p = t_ref if name == "ES" else calibrate(x, d, lo, hi, target)
-            if p is None:
-                print(f"{name:<11}{'n/a':>9}   target not reachable")
-            else:
-                part2_row(x, name, d, p)
+        for name in THESIS_MEASURES:
+            r = evaluate(x, name, target, t_ref if name == "ES" else None)
+            if r is None:
+                print(f"{name:<11}{'n/a':>14}   target not reachable")
+                continue
+            flag = "" if r["reliable"] else "  <- unreliable"
+            part2_row(name, r["param"], r["est"], r["lo"], r["hi"],
+                      r["note"] + flag, MEASURES[name]["param"])
+
+    banner("PART 2C - EQUIVALENCE CHECK: MINVAR = extremile, MAXVAR = PH")
+    target = e_M(x, d_ES, 0.85)
+    for a, b in (("Extremile", "MINVAR"), ("PH", "MAXVAR")):
+        widths = []
+        for name in (a, b):
+            d, lo, hi = FAMILIES[name]
+            p = calibrate(x, d, lo, hi, target)
+            widths.append(2 * Z * se_eq18(x, d, p) / e_M(x, d, p))
+        print(f"{a:<10} rel. width {widths[0]:.4f}   {b:<7} rel. width {widths[1]:.4f}"
+              f"   -> {'identical' if np.isclose(*widths) else 'DIFFERENT'}")
 
 
 # ===========================================================================
@@ -349,6 +486,14 @@ def part3(x):
               ("ES-97.5", lambda s: e_M(s, d_ES, 0.975), lambda: es_ci(x, 0.975)),
               ("VaR-95",  lambda s: quantile_est(s, 0.95), lambda: var_ci(x, 0.95)),
               ("VaR-99",  lambda s: quantile_est(s, 0.99), lambda: var_ci(x, 0.99))]
+    # new measures, at the ES-85 capital level
+    target = e_M(x, d_ES, 0.85)
+    for name in ("Extremile", "Expectile"):
+        m = MEASURES[name]
+        p = m["match"](x, target)
+        checks.append((f"{name[:4]}@ES85",
+                       (lambda s, m=m, p=p: m["est"](s, p)),
+                       (lambda m=m, p=p: ci(m["est"](x, p), m["se"](x, p)))))
     for name, est_fn, ci_fn in checks:
         _, lo, hi = ci_fn()
         b_w, distinct = bootstrap_width(x, est_fn)
@@ -363,47 +508,41 @@ def part3(x):
 # ===========================================================================
 # PART 4 - CAPITAL-LEVEL SWEEP (table + figure)
 # ===========================================================================
-SWEEP = ["ES", "Extremile", "PH"]
-
-
 def part4_sweep(x):
-    n = len(x)
     rows = []
     for t in np.round(np.arange(0.50, 0.971, 0.01), 2):
         target = e_M(x, d_ES, t)
-        for name in SWEEP:
-            d, lo, hi = FAMILIES[name]
-            p = t if name == "ES" else calibrate(x, d, lo, hi, target)
-            if p is None:
-                rows.append((t, target, name, np.nan, np.nan, np.nan))
+        for name in THESIS_MEASURES:
+            r = evaluate(x, name, target, t if name == "ES" else None)
+            if r is None:
+                rows.append((t, target, name, np.nan, np.nan, False))
             else:
-                rw = 2 * Z * se_eq18(x, d, p) / e_M(x, d, p)
-                rows.append((t, target, name, p, rw, grid_mass(n, d, p)))
+                rows.append((t, target, name, r["param"], r["rel_width"], r["reliable"]))
     res = pd.DataFrame(rows, columns=["level", "capital", "measure",
-                                      "param", "rel_width", "grid_mass"])
+                                      "param", "rel_width", "reliable"])
     res.to_csv(HERE / "capital_sweep.csv", index=False)
 
-    banner("PART 4 - CAPITAL SWEEP: relative width at matched capital")
+    banner("PART 4 - CAPITAL SWEEP: relative width at matched capital (* = unreliable)")
     show = res[np.isclose(res["level"] * 100 % 5, 0) | (res["level"] == 0.97)].copy()
-    show["rel_width"] = show["rel_width"].apply(
-        lambda v: f"{v:.0%}" if pd.notna(v) else "n/a")
-    print(show.pivot(index="level", columns="measure", values="rel_width")[SWEEP]
-              .to_string())
+    show["rel_width"] = [("n/a" if pd.isna(v) else f"{v:.0%}" + ("" if ok else "*"))
+                         for v, ok in zip(show["rel_width"], show["reliable"])]
+    table = show.pivot(index="level", columns="measure", values="rel_width")
+    table.insert(0, "capital", show.groupby("level")["capital"].first().round(2))
+    print(table[["capital"] + THESIS_MEASURES].to_string())
     print(f"full results: {HERE / 'capital_sweep.csv'}")
     return res
 
 
 def figure_capital_sweep(res, n):
     fig, ax = plt.subplots(figsize=(8, 5))
-    for name in SWEEP:
+    for name in THESIS_MEASURES:
         s = res[res["measure"] == name]
-        ok = s["grid_mass"] >= GRID_MASS_MIN
+        ok = s["reliable"].astype(bool)
         look = MEASURE_LOOK[name]
         ax.plot(s["level"], s["rel_width"], color=look["color"], lw=1.2, ls=":")
         ax.plot(s["level"].where(ok), s["rel_width"].where(ok), color=look["color"],
                 marker=look["marker"], markevery=5, label=name)
-    ax.plot([], [], color=VU_DARK_GREY, lw=1.2, ls=":",
-            label=f"unreliable (grid mass < {GRID_MASS_MIN})")
+    ax.plot([], [], color=VU_DARK_GREY, lw=1.2, ls=":", label="unreliable")
 
     ax.set_xlabel("Capital level (equivalent ES level τ)")
     ax.set_ylabel("Relative width of 95% CI")
@@ -417,7 +556,7 @@ def figure_capital_sweep(res, n):
     top.set_xticks([4, 5, 6, 7, 9])
     top.set_xlabel("Capital ($bn, 2023)")
     ax.set_xlim(lev.min(), lev.max())
-    ax.legend(loc="upper left")
+    ax.legend(loc="upper left", ncol=2)
     vu_title(ax, f"Statistical price of risk measures, severe storms (n = {n})")
     fig.tight_layout()
     vu_save(fig, "capital_sweep")
@@ -425,6 +564,9 @@ def figure_capital_sweep(res, n):
 
 # ===========================================================================
 # FIGURE - WEIGHT SHAPES AT EQUAL CAPITAL (ES-85)
+# Only the distortion measures have a weight shape; VaR (a single point) and
+# the expectile (a different loss function) are not distortions, so they are
+# not in this figure.
 # ===========================================================================
 def figure_weight_shapes(x):
     n = len(x)
