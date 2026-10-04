@@ -544,7 +544,7 @@ def figure_capital_sweep(res, n):
                 marker=look["marker"], markevery=5, label=name)
     ax.plot([], [], color=VU_DARK_GREY, lw=1.2, ls=":", label="unreliable")
 
-    ax.set_xlabel("Capital level (equivalent ES level τ)")
+    ax.set_xlabel("Capital requirement, expressed as the ES level giving the same capital")
     ax.set_ylabel("Relative width of 95% CI")
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
 
