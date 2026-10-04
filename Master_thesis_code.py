@@ -1,27 +1,38 @@
 """
-THESIS ANALYSIS - all risk measures in one script
-=================================================
+THESIS ANALYSIS - week 1+2
+==========================================
 Debrauwer, Gijbels & Herrmann (2025), "On a general class of functionals",
 Electronic Journal of Statistics 19, 2456-2510.  Data: NOAA billion-dollar
-disasters (events-US-1980-2024-Q4.csv, same folder as this script).
+disasters (events-US-1980-2024-Q4.csv, in the same folder as this script).
 
-The five risk measures of the thesis, all members of the meanimile class:
+Data used
+  PART 1 (replication):  1980-2023 in 2023 dollars, as in the paper
+  PARTS 2-5, figures:    full archive 1980-2024 in 2024 dollars
+
+The four risk measures, all members of the meanimile class:
   VaR        quantile loss, no distortion          (Corollary 3.12)
   ES         square loss, ES distortion (cliff)    (eq. 18)
   Extremile  square loss, K_tau distortion (ramp)  (eq. 18)
-  PH         square loss, PH distortion (spike)    (eq. 18)
   Expectile  expectile loss, no distortion         (Cor. 3.14 = Holzmann-Klar, eq. 27)
+(PH was dropped: at the parameters needed for matched capital it violates the
+ conditions of Theorem 3.1(ii); its estimates are biased and its intervals unreliable.)
 
 Running it prints, in order:
   PART 1  Replication of the paper's Tables 6, 7 and 8
-  PART 2  Same level, and matched capital for all five measures
+  PART 2  Same level, and matched capital for all four measures
   PART 3  Basel pair VaR-99 vs ES-97.5, and asymptotic vs bootstrap CIs
-  PART 4  Capital-level sweep for all five measures (table)
-and saves + shows two figures in Vilnius University colours:
-  capital_sweep.pdf/.png   relative CI width vs capital level
-  weight_shapes.pdf/.png   the weight shapes of the risk measures
+  PART 4  Capital sweep, asymptotic formulas
+  PART 5  Capital sweep, bootstrap
+  PART 6  Validation of every estimator and formula on simulated Pareto data
+and saves (PDF + PNG, Vilnius University colours) in the script's folder:
+  sweep_formula      one panel per measure, asymptotic widths
+  sweep_bootstrap    one panel per measure, bootstrap widths  <- main figure
+  weight_shapes      the weight shapes of ES and the extremile
+  matched_parameters.csv / .tex   each measure's own level at equal capital
+  capital_sweep.csv                all sweep results
 
-Requirements:  pip install numpy pandas scipy matplotlib
+Runtime about 1-2 minutes (Part 6 is the slow part; set RUN_VALIDATION = False
+to skip it).  Requirements:  pip install numpy pandas scipy matplotlib
 """
 
 from pathlib import Path
@@ -31,16 +42,19 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from scipy.optimize import brentq
 from scipy.stats import gaussian_kde
+from scipy.integrate import quad
 
 HERE = Path(__file__).parent
 CSV_PATH = HERE / "events-US-1980-2024-Q4.csv"
 CPI_2023, CPI_2024 = 304.702, 313.689      # CPI-U annual averages
 Z = 1.96                                   # 95% normal quantile
-B = 2000                                   # bootstrap resamples
+B = 2000                                   # bootstrap resamples (Part 3)
+B_SWEEP = 1000                             # bootstrap resamples per point (Part 5)
 GRID_MASS_MIN = 0.9      # distortions: reliable if >= 90% of the weight lies within the data
-MIN_TAIL_OBS = 10        # VaR, expectile: reliable if >= 10 observations lie above it
+MIN_TAIL_OBS = 10        # VaR, ES, expectile: reliable if >= 10 observations lie above it
                          # (both thresholds are own choices - state them in the thesis)
 rng = np.random.default_rng(2026)          # fixed seed -> reproducible bootstrap
+RUN_VALIDATION = True                      # Part 6 (about a minute)
 
 
 # ===========================================================================
@@ -49,16 +63,18 @@ rng = np.random.default_rng(2026)          # fixed seed -> reproducible bootstra
 VU_BURGUNDY, VU_PINK = "#78003F", "#E64164"
 VU_DARK_GREY, VU_LIGHT_GREY = "#414141", "#DCDCDC"
 SHOW_TITLES = True        # False for final thesis figures (caption replaces title)
+SHOW_UNRELIABLE = False   # True: draw unreliable regions as thin dotted lines;
+                          # False: each line ends (marked x) where it stops being reliable
+DOLLARS = "$bn, 2024"
 
-# two lighter tints of the VU colours are added because five lines are needed;
+# one extra grey tint is added because four lines are needed;
 # markers keep the lines distinguishable in black-and-white print
-VU_MID_GREY, VU_BURGUNDY_TINT = "#8C8C8C", "#B0607F"
+VU_MID_GREY = "#8C8C8C"
 MEASURE_LOOK = {
-    "VaR":       dict(color=VU_MID_GREY,      marker="D"),
-    "ES":        dict(color=VU_BURGUNDY,      marker="o"),
-    "Extremile": dict(color=VU_PINK,          marker="s"),
-    "PH":        dict(color=VU_DARK_GREY,     marker="^"),
-    "Expectile": dict(color=VU_BURGUNDY_TINT, marker="v"),
+    "VaR":       dict(color=VU_MID_GREY,  marker="D"),
+    "ES":        dict(color=VU_BURGUNDY,  marker="o"),
+    "Extremile": dict(color=VU_PINK,      marker="s"),
+    "Expectile": dict(color=VU_DARK_GREY, marker="v"),
 }
 
 
@@ -96,13 +112,18 @@ def banner(text, width=72):
 # ===========================================================================
 # DATA
 # ===========================================================================
-def load_events(path):
-    """All events 1980-2023, cost in billions of 2023 dollars."""
+def load_events(path, last_year=2024, dollars=2024):
+    """Events up to last_year, cost in billions of `dollars` (2023 or 2024)."""
     df = pd.read_csv(path, skiprows=2)            # two title lines on top
     df["year"] = df["Begin Date"] // 10000        # dates look like 19800410
-    df = df[df["year"] <= 2023].copy()            # paper's window
-    df["cost"] = df["CPI-Adjusted Cost"] / (CPI_2024 / CPI_2023) / 1000
+    df = df[df["year"] <= last_year].copy()
+    factor = 1.0 if dollars == 2024 else CPI_2024 / CPI_2023   # file is in 2024 $
+    df["cost"] = df["CPI-Adjusted Cost"] / factor / 1000       # millions -> billions
     return df
+
+
+def severe_storms(df):
+    return np.sort(df.loc[df["Disaster"] == "Severe Storm", "cost"].to_numpy())
 
 
 # ===========================================================================
@@ -128,29 +149,17 @@ def d_extremile(u, t):
     return s * (1.0 - u) ** (s - 1.0)
 
 
-def d_PH(u, t):
-    """Entry 7, proportional hazard: flat, then unbounded spike. t >= 1."""
-    return (1.0 / t) * (1.0 - u) ** (1.0 / t - 1.0)
-
-
 def d_MINVAR(u, t):
     """Entry 8. Same family as the extremile (t_MINVAR + 1 = r)."""
     return (t + 1.0) * u ** t
 
 
-def d_MAXVAR(u, t):
-    """Entry 9. Same family as PH (t_PH = t_MAXVAR + 1)."""
-    return (1.0 / (t + 1.0)) * (1.0 - u) ** (-t / (t + 1.0))
-
-
 # distortion families: (density, lower and upper bound of the parameter)
-# MINVAR and MAXVAR are kept only for the equivalence check in Part 2
+# MINVAR is kept only for the equivalence check in Part 2
 FAMILIES = {
     "ES":        (d_ES,        0.0, 0.999),
     "Extremile": (d_extremile, 0.5, 0.99999),
-    "PH":        (d_PH,        1.0, 500.0),
     "MINVAR":    (d_MINVAR,    0.0, 2000.0),
-    "MAXVAR":    (d_MAXVAR,    0.0, 2000.0),
 }
 
 
@@ -186,13 +195,25 @@ def grid_mass(n, d, t):
 
 
 def se_eq18(x, d, t):
-    """Standard error from eq. (18) with the empirical CDF plugged in."""
+    """Standard error of e^LM from eq. (18) with the empirical CDF plugged in.
+    Between x_(i) and x_(i+1) the empirical CDF equals i/n: that value goes into
+    the kernel min(u,v) - uv; the weights d keep the paper's i/(n+1) positions.
+    The double sum is computed in O(n) using the ordering of the observations.
+    Checks: with d = 1 it reproduces the classic s.e. of the mean exactly, and
+    validate_formulas.py confirms it against Monte Carlo on Pareto data."""
     x = np.sort(x)
     n = len(x)
-    u = np.arange(1, n) / (n + 1)            # F_n on each gap [x_(i), x_(i+1))
-    a = d(u, t) * np.diff(x)
-    K = np.minimum.outer(u, u) - np.outer(u, u)
-    return np.sqrt((a @ K @ a) / n)
+    i = np.arange(1, n)
+    F = i / n                                   # empirical CDF on [x_(i), x_(i+1))
+    a = d(i / (n + 1), t) * np.diff(x)
+    after = np.concatenate([np.cumsum(a[::-1])[::-1][1:], [0.0]])   # sum_{j>i} a_j
+    s_min = np.sum(F * a * (a + 2 * after))     # sum_ij a_i a_j min(F_i, F_j)
+    return np.sqrt(max(s_min - np.sum(a * F) ** 2, 0.0) / n)
+
+
+def se_eM(x, d, t):
+    """s.e. of e^M = e^LM / mean weight: eq. (18) divided by the mean weight."""
+    return se_eq18(x, d, t) / np.mean(d(positions(len(x)), t))
 
 
 def ci(est, se):
@@ -243,7 +264,7 @@ def var_ci(x, p):
 
 
 def es_ci(x, t):
-    return ci(e_M(x, d_ES, t), se_eq18(x, d_ES, t))
+    return ci(e_M(x, d_ES, t), se_eM(x, d_ES, t))
 
 
 def n_tail(n, t):
@@ -312,11 +333,19 @@ def _distortion(name):
     return dict(
         param="tau",
         est=lambda x, p: e_M(x, d, p),
-        se=lambda x, p: se_eq18(x, d, p),
+        se=lambda x, p: se_eM(x, d, p),
         match=lambda x, target: calibrate(x, d, lo, hi_fn(x), target),
-        check=lambda x, p: (grid_mass(len(x), d, p) >= GRID_MASS_MIN,
-                            f"grid mass {grid_mass(len(x), d, p):.2f}"),
+        check=(_es_check if name == "ES" else
+               lambda x, p: (grid_mass(len(x), d, p) >= GRID_MASS_MIN,
+                             f"grid mass {grid_mass(len(x), d, p):.2f}")),
     )
+
+
+def _es_check(x, t):
+    """ES: grid mass AND at least MIN_TAIL_OBS observations carrying weight,
+    the same 'enough data above' rule as for VaR and the expectile."""
+    gm, m = grid_mass(len(x), d_ES, t), n_tail(len(x), t)
+    return gm >= GRID_MASS_MIN and m >= MIN_TAIL_OBS, f"grid mass {gm:.2f}, {m} obs. in tail"
 
 
 def _tail_check(x, value):
@@ -343,14 +372,13 @@ MEASURES = {
                 check=_var_check),
     "ES": _distortion("ES"),
     "Extremile": _distortion("Extremile"),
-    "PH": _distortion("PH"),
     "Expectile": dict(param="delta",
                       est=expectile_est,
                       se=expectile_se,
                       match=_expectile_match,
                       check=lambda x, p: _tail_check(x, expectile_est(x, p))),
 }
-THESIS_MEASURES = list(MEASURES)          # VaR, ES, Extremile, PH, Expectile
+THESIS_MEASURES = list(MEASURES)          # VaR, ES, Extremile, Expectile
 
 
 def evaluate(x, name, target, param=None):
@@ -441,14 +469,14 @@ def part2(x):
             part2_row(name, r["param"], r["est"], r["lo"], r["hi"],
                       r["note"] + flag, MEASURES[name]["param"])
 
-    banner("PART 2C - EQUIVALENCE CHECK: MINVAR = extremile, MAXVAR = PH")
+    banner("PART 2C - EQUIVALENCE CHECK: MINVAR = extremile (Daouia et al. 2019, Prop. 5)")
     target = e_M(x, d_ES, 0.85)
-    for a, b in (("Extremile", "MINVAR"), ("PH", "MAXVAR")):
+    for a, b in (("Extremile", "MINVAR"),):
         widths = []
         for name in (a, b):
             d, lo, hi = FAMILIES[name]
             p = calibrate(x, d, lo, hi, target)
-            widths.append(2 * Z * se_eq18(x, d, p) / e_M(x, d, p))
+            widths.append(2 * Z * se_eM(x, d, p) / e_M(x, d, p))
         print(f"{a:<10} rel. width {widths[0]:.4f}   {b:<7} rel. width {widths[1]:.4f}"
               f"   -> {'identical' if np.isclose(*widths) else 'DIFFERENT'}")
 
@@ -533,33 +561,191 @@ def part4_sweep(x):
     return res
 
 
-def figure_capital_sweep(res, n):
-    fig, ax = plt.subplots(figsize=(8, 5))
-    for name in THESIS_MEASURES:
+# ===========================================================================
+# PART 5 - BOOTSTRAP SWEEP: same matched parameters, but the width comes from
+# resampling the storms (B_SWEEP times) instead of the asymptotic formula.
+# No density estimate and no eq. (18) involved.
+# ===========================================================================
+def part5_bootstrap_sweep(x, res):
+    n = len(x)
+    boot_rng = np.random.default_rng(7)               # own seed: Part 3 unchanged
+    idx = boot_rng.integers(0, n, size=(B_SWEEP, n))  # same resamples for every point
+    samples = np.sort(x[idx], axis=1)
+
+    widths = []
+    for _, row in res.iterrows():
+        if pd.isna(row["param"]):
+            widths.append(np.nan)
+            continue
+        est = MEASURES[row["measure"]]["est"]
+        stats = np.array([est(s, row["param"]) for s in samples])
+        lo, hi = np.percentile(stats, [2.5, 97.5])
+        widths.append((hi - lo) / row["capital"])
+    res = res.copy()
+    res["rel_width_boot"] = widths
+    res["ratio"] = res["rel_width"] / res["rel_width_boot"]
+    res.to_csv(HERE / "capital_sweep.csv", index=False)
+
+    banner(f"PART 5 - BOOTSTRAP SWEEP (B = {B_SWEEP}): relative width, "
+           "bootstrap (formula/bootstrap ratio)")
+    show = res[np.isclose(res["level"] * 100 % 5, 0) | (res["level"] == 0.97)].copy()
+    show["cell"] = [("n/a" if pd.isna(b) else f"{b:.0%} ({r:.2f})" + ("" if ok else "*"))
+                    for b, r, ok in zip(show["rel_width_boot"], show["ratio"],
+                                        show["reliable"])]
+    table = show.pivot(index="level", columns="measure", values="cell")
+    print(table[THESIS_MEASURES].to_string())
+    print("ratio < 0.8: the formula interval is too narrow (overconfident);"
+          " * = unreliable region")
+    return res
+
+
+# ===========================================================================
+# MATCHED PARAMETERS TABLE: each measure's own level at a given capital
+# ===========================================================================
+TABLE_LEVELS = [0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95]
+
+
+def save_parameter_table(res):
+    sel = res[res["level"].isin(TABLE_LEVELS)]
+    t = sel.pivot(index="level", columns="measure", values="param")[THESIS_MEASURES]
+    t.insert(0, "capital", sel[sel["measure"] == "ES"].set_index("level")["capital"])
+    t.to_csv(HERE / "matched_parameters.csv")
+    lines = [r"\begin{tabular}{rr" + "r" * len(THESIS_MEASURES) + "}", r"\hline",
+             r"ES level & Capital (\$bn, 2024) & " + " & ".join(THESIS_MEASURES)
+             + r" \\", r"\hline"]
+    for lev, row in t.iterrows():
+        cells = [f"{lev:.2f}", f"{row['capital']:.2f}"]
+        for m in THESIS_MEASURES:
+            v = row[m]
+            cells.append("--" if pd.isna(v) else f"{v:.3f}")
+        lines.append(" & ".join(cells) + r" \\")
+    lines += [r"\hline", r"\end{tabular}"]
+    (HERE / "matched_parameters.tex").write_text("\n".join(lines) + "\n")
+    banner("MATCHED PARAMETERS: each measure's own level at the same capital")
+    print(t.round(3).to_string())
+    print(f"saved {HERE / 'matched_parameters.csv'} and .tex")
+
+
+# ===========================================================================
+# FIGURE - ONE PANEL PER MEASURE (+ an overview panel), shared axes
+#   bottom axis: capital in $bn (the same for every measure)
+#   top axis:    that measure's own level at this capital
+#   grey lines:  the other four measures, for comparison
+#   x marker:    where the measure stops being reliable on this sample
+# ===========================================================================
+# candidate tick values for each measure's own parameter (top axis);
+# only those inside the plotted range and not too close together are shown
+OWN_TICKS = {"VaR": [0.85, 0.90, 0.93, 0.95, 0.97, 0.98, 0.99],
+             "ES": [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.97],
+             "Extremile": [0.75, 0.8, 0.85, 0.9, 0.93, 0.95, 0.97, 0.98, 0.99],
+                          "Expectile": [0.8, 0.85, 0.9, 0.95, 0.97, 0.98, 0.99]}
+OWN_LABEL = {"VaR": "VaR level p at this capital",
+             "ES": "ES level τ at this capital",
+             "Extremile": "Extremile level τ at this capital",
+             "Expectile": "Expectile level δ at this capital"}
+PANEL_NOTE = {}
+
+
+def _spread_ticks(candidates, cap_v, par_v, min_gap):
+    """Keep candidate parameter values inside the range whose positions on the
+    capital axis are at least min_gap apart (avoids overlapping labels)."""
+    chosen, last = [], -np.inf
+    for t in candidates:
+        if par_v.min() <= t <= par_v.max():
+            c = np.interp(t, par_v, cap_v)
+            if c - last >= min_gap:
+                chosen.append(t)
+                last = c
+    return chosen
+
+
+def _reliable_part(s, col):
+    ok = s["reliable"].astype(bool)
+    return s["capital"].where(ok), s[col].where(ok), ok
+
+
+def figure_sweep_panels(res, col, fname, ylabel, title):
+    fig, axes = plt.subplots(3, 2, figsize=(10, 12))
+    axes = axes.ravel()
+    for ax in axes[1:5]:
+        ax.sharex(axes[0])
+        ax.sharey(axes[0])
+    xmin, xmax = res["capital"].min(), res["capital"].max()
+
+    for ax, name in zip(axes, THESIS_MEASURES):
+        for k, other in enumerate(m for m in THESIS_MEASURES if m != name):
+            xs, ys, _ = _reliable_part(res[res["measure"] == other], col)
+            ax.plot(xs, ys, color=VU_LIGHT_GREY, lw=1.6, zorder=1,
+                    label="other measures" if k == 0 else None)
         s = res[res["measure"] == name]
-        ok = s["reliable"].astype(bool)
         look = MEASURE_LOOK[name]
-        ax.plot(s["level"], s["rel_width"], color=look["color"], lw=1.2, ls=":")
-        ax.plot(s["level"].where(ok), s["rel_width"].where(ok), color=look["color"],
-                marker=look["marker"], markevery=5, label=name)
-    ax.plot([], [], color=VU_DARK_GREY, lw=1.2, ls=":", label="unreliable")
+        xs, ys, ok = _reliable_part(s, col)
+        if SHOW_UNRELIABLE:
+            ax.plot(s["capital"], s[col], color=look["color"], lw=1.2, ls=":", zorder=2)
+        ax.plot(xs, ys, color=look["color"], marker=look["marker"], markevery=6,
+                lw=2.4, zorder=3, label=name)
+        # where the reliable range ends: thin vertical line + label
+        if ok.any() and not ok.iloc[-1]:
+            end = s[ok].iloc[-1]
+            ax.axvline(end["capital"], color=look["color"], lw=0.9, ls="--", zorder=2)
+            ax.text(end["capital"] + 0.08, 0.04,
+                    f"reliable up to\n{end['capital']:.1f} {DOLLARS.split(',')[0]}",
+                    transform=ax.get_xaxis_transform(), fontsize=8.5, color=look["color"],
+                    va="bottom", ha="left")
+        ax.legend(loc="upper left", fontsize=9)
+        if name in PANEL_NOTE:
+            ax.text(0.97, 0.5, PANEL_NOTE[name], transform=ax.transAxes, fontsize=8.5,
+                    ha="right", va="center", color=VU_DARK_GREY)
 
-    ax.set_xlabel("Capital requirement, expressed as the ES level giving the same capital")
-    ax.set_ylabel("Relative width of 95% CI")
-    ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+        # top axis: this measure's own level at the given capital
+        valid = s.dropna(subset=["param"]).sort_values("capital")
+        cap_v, par_v = valid["capital"].to_numpy(), valid["param"].to_numpy()
+        top = ax.secondary_xaxis("top", functions=(
+            lambda c, cv=cap_v, pv=par_v: np.interp(c, cv, pv),
+            lambda p, cv=cap_v, pv=par_v: np.interp(p, pv, cv)))
+        ticks = _spread_ticks(OWN_TICKS[name], cap_v, par_v, min_gap=0.55)
+        top.set_xticks(ticks)
+        top.set_xticklabels([f"{t:g}" for t in ticks], fontsize=9, color=look["color"])
+        top.set_xlabel(OWN_LABEL[name], fontsize=9, color=look["color"])
+        ax.spines["top"].set_visible(True)
 
-    es = res[res["measure"] == "ES"].sort_values("level")
-    lev, cap = es["level"].to_numpy(), es["capital"].to_numpy()
-    ax.spines["top"].set_visible(True)
-    top = ax.secondary_xaxis("top", functions=(lambda l: np.interp(l, lev, cap),
-                                               lambda c: np.interp(c, cap, lev)))
-    top.set_xticks([4, 5, 6, 7, 9])
-    top.set_xlabel("Capital ($bn, 2023)")
-    ax.set_xlim(lev.min(), lev.max())
-    ax.legend(loc="upper left", ncol=2)
-    vu_title(ax, f"Statistical price of risk measures, severe storms (n = {n})")
+    ax = axes[4]                                       # panel 5: all together
+    for name in THESIS_MEASURES:
+        xs, ys, _ = _reliable_part(res[res["measure"] == name], col)
+        look = MEASURE_LOOK[name]
+        ax.plot(xs, ys, color=look["color"], marker=look["marker"], markevery=6,
+                lw=2.0, label=name)
+    ax.set_title("All measures together", fontsize=10, loc="left")
+    ax.legend(loc="upper left", fontsize=9)
+
+    for ax in axes[:5]:
+        ax.set_xlim(xmin, xmax)
+        ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+        ax.tick_params(labelbottom=True, labelleft=True)
+        ax.set_xlabel(f"Capital ({DOLLARS})", fontsize=9)
+        ax.set_ylabel(ylabel, fontsize=9)
+
+    ax = axes[5]                                       # panel 6: how to read
+    ax.axis("off")
+    ax.text(0.02, 0.95,
+            "How to read this figure\n\n"
+            "Bottom axis: a capital requirement in $bn.\n"
+            "At each value, all four measures are tuned\n"
+            "to give exactly this amount.\n\n"
+            "Top axis (coloured): the level each measure\n"
+            "needs to give that amount, e.g. VaR at p = 0.95.\n\n"
+            "Vertical axis: relative width of the 95%\n"
+            "confidence interval = (upper - lower) / estimate.\n"
+            "Lower = the amount is pinned down more precisely.\n\n"
+            "Dashed vertical line: beyond it, fewer than 10\n"
+            "observations (or < 90% of the weight) support\n"
+            "the estimate, so the measure is not shown.",
+            transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
+            color=VU_DARK_GREY, linespacing=1.35)
+    if SHOW_TITLES:
+        fig.suptitle(title, color=VU_BURGUNDY, fontweight="bold")
     fig.tight_layout()
-    vu_save(fig, "capital_sweep")
+    vu_save(fig, fname)
 
 
 # ===========================================================================
@@ -573,48 +759,132 @@ def figure_weight_shapes(x):
     last = n / (n + 1)
     target = e_M(x, d_ES, 0.85)
     p_ext = calibrate(x, d_extremile, 0.5, 0.99999, target)
-    p_ph = calibrate(x, d_PH, 1.0, 500.0, target)
 
     u = np.linspace(0.0005, 0.9995, 4000)
-    curves = [(np.ones_like(u),          VU_DARK_GREY, ":",  1.5, "Mean (flat)"),
-              (d_ES(u, 0.85),            VU_BURGUNDY,  "-",  2.2, "ES-85 (hard cut-off)"),
-              (d_extremile(u, p_ext),    VU_PINK,      "--", 2.2,
-               f"Extremile τ = {p_ext:.3f} (smooth ramp)"),
-              (d_PH(u, p_ph),            VU_DARK_GREY, "-.", 2.2,
-               f"PH τ = {p_ph:.3f} (unbounded spike)")]
+    curves = [(np.ones_like(u),       VU_DARK_GREY, ":",  1.5, "Mean (flat weight)"),
+              (d_ES(u, 0.85),         VU_BURGUNDY,  "-",  2.4, "ES, τ = 0.85 (hard cut-off)"),
+              (d_extremile(u, p_ext), VU_PINK,      "--", 2.4,
+               f"Extremile, τ = {p_ext:.3f} (smooth ramp)")]
 
     fig, ax = plt.subplots(figsize=(8, 5))
     for y, col, ls, lw, label in curves:
         ax.plot(u, y, color=col, ls=ls, lw=lw, label=label)
     ax.axvspan(last, 1, color=VU_LIGHT_GREY, alpha=0.8, lw=0)
     ax.axvline(last, color=VU_DARK_GREY, lw=0.8)
-    ax.annotate(f"largest storm\nu = {n}/{n + 1}", xy=(last, 10.5), xytext=(0.80, 10.5),
+    ax.annotate(f"largest storm\nu = {n}/{n + 1}", xy=(last, 9.5), xytext=(0.80, 9.5),
                 ha="right", va="center", fontsize=9,
                 arrowprops=dict(arrowstyle="->", color=VU_DARK_GREY, lw=0.8))
     ax.set_xlim(0, 1)
-    ax.set_ylim(0, 12)
+    ax.set_ylim(0, 11)
     ax.set_xlabel("Position u in the sorted sample (0 = smallest, 1 = largest loss)")
     ax.set_ylabel("Weight d(u)")
     ax.legend(loc="upper left")
-    vu_title(ax, f"Weight shapes at equal capital ({target:.2f} $bn, severe storms)")
+    vu_title(ax, f"Weight shapes at equal capital ({target:.2f} {DOLLARS}, severe storms)")
     fig.tight_layout()
     vu_save(fig, "weight_shapes")
+
+
+# ===========================================================================
+# PART 6 - VALIDATION ON SIMULATED PARETO DATA
+# For each measure, at matched TRUE capital, compare over R simulated samples:
+#   bias               average estimate vs true value
+#   true sd            the real spread of the estimates
+#   formula (true F)   the asymptotic s.e. evaluated with the true distribution
+#                      -> checks that the formula is coded correctly (~1)
+#   formula (sample)   the plug-in s.e. as used on real data
+#                      -> shows how well it works at this sample size
+# Note: for tail index a = 3, the estimates of the expectile (and of the
+# extremile at high levels) have heavy-tailed sampling distributions, so their
+# Monte Carlo s.d. is itself noisy; the a = 4 rows are the cleanest check.
+# ===========================================================================
+VAL_R, VAL_N, VAL_BIG = 2000, 200, 1_000_000
+
+
+def _par_q(u, a):
+    return (1 - u) ** (-1 / a)
+
+
+def _true_param(name, target, a):
+    if name == "VaR":
+        return 1 - target ** (-a)
+    if name == "ES":
+        return brentq(lambda t: a / (a - 1) * _par_q(t, a) - target, 1e-6, 1 - 1e-9)
+    if name == "Extremile":
+        f = lambda t: quad(lambda u: _par_q(u, a) * d_extremile(np.array([u]), t)[0],
+                           0, 1, limit=400)[0]
+        return brentq(lambda t: f(t) - target, 0.5, 0.9999)
+    if name == "Expectile":
+        mean = a / (a - 1)
+        up = lambda c: c ** (1 - a) / (a - 1)                 # E[(X-c)+]
+        expectile = lambda dl: brentq(lambda c: dl * up(c) - (1 - dl) * (c - mean + up(c)),
+                                      1.0, 1e6)
+        return brentq(lambda dl: expectile(dl) - target, 0.5, 1 - 1e-9)
+
+
+def _se_true_F(name, p, a, big):
+    """Asymptotic s.e. at sample size VAL_N, evaluated with the true distribution
+    (a very large sample stands in for F)."""
+    k = np.sqrt(len(big) / VAL_N)
+    if name == "VaR":
+        q0 = _par_q(p, a)
+        return np.sqrt(p * (1 - p) / VAL_N) / (a * q0 ** (-a - 1))
+    if name in ("ES", "Extremile"):
+        return se_eq18(big, FAMILIES[name][0], p) * k
+    return expectile_se(big, p) * k
+
+
+def part6_validation():
+    val_rng = np.random.default_rng(123)
+    banner(f"PART 6 - VALIDATION: Pareto data, n = {VAL_N}, R = {VAL_R} samples")
+    print("formula (true F) ~ 1: the formula is implemented correctly")
+    print("formula (sample) < 1: the plug-in interval is too narrow at this n")
+    for a in (4.0, 3.0):
+        big = np.sort(_par_q(val_rng.random(VAL_BIG), a))
+        for lev in (0.80, 0.90):
+            target = a / (a - 1) * _par_q(lev, a)
+            samples = np.sort(_par_q(val_rng.random((VAL_R, VAL_N)), a), axis=1)
+            print(f"\nPareto tail index a = {a}, capital = true ES-{lev:.2f} = {target:.3f}")
+            print(f"{'measure':<11}{'param':>7}{'bias':>8}{'true sd':>9}"
+                  f"{'formula(true F)':>17}{'formula(sample)':>17}")
+            for name in THESIS_MEASURES:
+                m = MEASURES[name]
+                p = _true_param(name, target, a)
+                est = np.array([m["est"](s, p) for s in samples])
+                se = np.array([m["se"](s, p) for s in samples])
+                sd = est.std()
+                print(f"{name:<11}{p:>7.3f}{(est.mean() - target) / target:>8.1%}{sd:>9.3f}"
+                      f"{_se_true_F(name, p, a, big) / sd:>17.2f}{se.mean() / sd:>17.2f}")
 
 
 # ===========================================================================
 # RUN EVERYTHING
 # ===========================================================================
 if __name__ == "__main__":
-    df = load_events(CSV_PATH)
-    x = np.sort(df.loc[df["Disaster"] == "Severe Storm", "cost"].to_numpy())
+    # replication: the paper's window and dollars
+    df23 = load_events(CSV_PATH, last_year=2023, dollars=2023)
+    part1(df23, severe_storms(df23))
 
-    part1(df, x)
+    # own analysis: full archive 1980-2024, 2024 dollars
+    df = load_events(CSV_PATH, last_year=2024, dollars=2024)
+    x = severe_storms(df)
+    banner(f"OWN ANALYSIS: severe storms 1980-2024, n = {len(x)}, costs in {DOLLARS}")
     part2(x)
     part3(x)
     sweep = part4_sweep(x)
+    sweep = part5_bootstrap_sweep(x, sweep)
+    save_parameter_table(sweep)
+    if RUN_VALIDATION:
+        part6_validation()
 
     vu_apply_style()
     banner("FIGURES")
-    figure_capital_sweep(sweep, len(x))
+    figure_sweep_panels(sweep, "rel_width_boot", "sweep_bootstrap",
+                        "Relative width of 95% bootstrap CI",
+                        f"Statistical price at equal capital - bootstrap "
+                        f"(severe storms 1980-2024, n = {len(x)})")
+    figure_sweep_panels(sweep, "rel_width", "sweep_formula",
+                        "Relative width of 95% CI (formula)",
+                        f"Statistical price at equal capital - asymptotic formulas "
+                        f"(severe storms 1980-2024, n = {len(x)})")
     figure_weight_shapes(x)
-    plt.show()          # both windows open at once; close them to finish
+    plt.show()          # all figure windows open at once; close them to finish
