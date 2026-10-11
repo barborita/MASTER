@@ -1,8 +1,8 @@
 """
 SIMULATION STUDY - statistical price of risk measures with known truth
 ======================================================================
-Companion to the storm analysis (thesis_analysis.py). Self-contained: it does
-not need the NOAA data or any other file.
+Companion to the storm analysis. Self-contained: it does not need the NOAA
+data or any other file.
 
 Why simulate: on real data the true risk measures are unknown, so precision
 can only be *estimated*. Here samples are drawn from distributions whose true
@@ -11,30 +11,66 @@ of the confidence intervals can be measured.
 
 PART A  Replication of Danielsson & Zhou (2016), Table 1
         Student-t losses, VaR and ES at the same level, ratio estimate / truth.
-        Checks the simulation code against published numbers.
-PART B  Main grid, matched capital (the thesis question)
-        Pareto losses with tail index a in {4, 3, 2.5, 2.2, 2},
-        sample sizes n in {200, 1000, 5000},
-        capital = true ES at tau in {0.80, 0.90, 0.95, 0.975, 0.99}.
-        Each measure (VaR, ES, extremile, expectile) is set to the TRUE level
-        that gives that capital; then for R samples we record
-          true relative width : spread of the R estimates around the truth
-                                (2.5%-97.5% quantiles) / true capital
-          bias                : mean estimate / truth - 1
-          formula coverage    : share of the paper's 95% intervals that
-                                contain the truth (should be 95%)
-          formula width       : average relative width the formula reports
-PART C  (optional, slow) bootstrap coverage on a subset of settings
+PART B  Main grid at matched capital (the thesis question)
+        Pareto losses, tail index a in {4, 3, 2.5, 2.2, 2},
+        n in {200, 1000, 5000}, capital = true ES at tau in
+        {0.80, 0.90, 0.95, 0.975, 0.99}. Each measure (VaR, ES, extremile,
+        expectile) is set to the TRUE level giving that capital; over R samples:
+          true relative width  spread of the estimates around the truth
+                               (2.5%-97.5%) / true capital  <- the real price
+          bias                 mean estimate / truth - 1
+          formula coverage     share of the paper's 95% intervals containing
+                               the truth (should be 95%)
+          formula width        average relative width the formula reports
+PART C  Bootstrap coverage on a subset of settings (slow)
+PART D  Why does the VaR interval fail? Its variance p(1-p)/f(q)^2 needs the
+        density f at the quantile. Coverage with three choices of f:
+          paper rule   Silverman bandwidth enlarged so >= 10% of the data lie
+                       within it (as in the paper's Section 6)
+          Silverman    the standard bandwidth, shrinking as n grows
+          Hall-Sheather the sparsity 1/f from two nearby order statistics,
+                       window shrinking like n^(-1/3)  <- used as the corrected VaR
+          true f       the exact Pareto density (no estimation at all)
+        VAR_SE_METHOD selects which VaR standard error the other parts use.
+
+PART E  Paper-style view (as in Section 4 of Debrauwer et al.): for a few
+        representative settings, all R estimates are kept, so their whole
+        distribution can be shown:
+          sim_boxplots   estimate / truth for the four measures (like the
+                         paper's Figure 3 and Danielsson & Zhou's ratio)
+          sim_densities          error / TRUE asymptotic s.e. against N(0,1):
+                                 does the theorem's normality hold at this n?
+                                 (exactly as the paper's Figures 2 and 5)
+          sim_densities_plugin   error / s.e. ESTIMATED from the sample:
+                                 does the interval a practitioner computes work?
+          sim_table_bias_sd_rmse.csv / .tex   bias, s.d., RMSE, coverage
+
+"Beyond the data": settings where fewer than MIN_EXPECTED_OBS observations are
+expected above the capital (n * P(X > capital) < 10) are drawn with hollow
+markers and dotted lines, and shaded in the winner map - the same reliability
+rule as in the storm analysis.
+
+MAIN THESIS FIGURES (in this order):
+  sim_boxplots       Q1: true precision of each measure at matched capital
+  sim_winner_map     Q1: which measure is most precise, per tail index and level
+  sim_densities      Q2: is each estimator approximately normal? (true s.e.,
+                         as in the paper's Figures 2 and 5)
+  sim_coverage       Q2: do the 95% intervals computed from one sample work?
+  sim_var_coverage   Q2: why the VaR interval needs a different density estimate
+Appendix: sim_price_n200/1000/5000 (full detail behind the winner map);
+optional: sim_densities_plugin (set SHOW_PLUGIN_DENSITIES = True).
 
 Outputs (in this script's folder):
-  sim_dz_table1.csv                      Part A
-  sim_grid.csv                           Part B (one row per setting x measure)
-  sim_bootstrap.csv                      Part C
-  sim_price_n{200,1000,5000}.pdf/.png    true statistical price, one panel per a
-  sim_coverage.pdf/.png                  coverage of the paper's intervals
+  sim_dz_table1.csv, sim_grid.csv, sim_bootstrap.csv, sim_var_bandwidth.csv
+  sim_price_n{200,1000,5000}   true statistical price, one panel per a
+  sim_winner_map               most precise measure per setting (ties within 5%)
+  sim_coverage                 coverage of the paper's intervals
+  sim_var_coverage             Part D: VaR coverage for three density choices
+  sim_boxplots, sim_densities  Part E: paper-style figures
+  sim_raw_estimates.csv, sim_table_bias_sd_rmse.csv/.tex  Part E data
 
-Results are saved after every setting, so an interrupted run resumes where it
-stopped. Delete the CSVs to start from scratch.
+Results are saved after every setting; a rerun skips everything already in the
+CSVs. PLOT_ONLY = True redraws all figures from the CSVs in seconds.
 Run long jobs with:   caffeinate -i python3 simulation.py
 Requirements:         pip install numpy pandas scipy matplotlib
 """
@@ -54,7 +90,11 @@ HERE = Path(__file__).parent
 Z = 1.96
 
 # --------------------------- settings --------------------------------------
-QUICK_TEST = False        # True: tiny run (R = 100) to check everything works
+PLOT_ONLY = False           # True: no computation, redraw figures from the CSVs
+SHOW_FIGURE_WINDOWS = False # True: also open the figures in windows at the end
+                            # (the script then waits until you close them)
+SHOW_PLUGIN_DENSITIES = False   # optional extra figure, see docstring
+QUICK_TEST = False          # True: tiny run (R = 100) to check everything works
 R = 100 if QUICK_TEST else 2000
 ALPHAS = [4.0, 3.0, 2.5, 2.2, 2.0]
 NS = [200, 1000, 5000]
@@ -69,6 +109,19 @@ BOOT_R, BOOT_B = (30, 50) if QUICK_TEST else (300, 300)
 BOOT_SETTINGS = [(a, n, lev) for a in (3.0, 2.5) for n in (200, 1000)
                  for lev in (0.90, 0.95)]
 
+RUN_VAR_BANDWIDTH = True    # Part D (a few minutes)
+VARBW_NS = [200, 1000] if QUICK_TEST else [200, 1000, 5000, 20_000]
+VARBW_LEVELS = [0.90, 0.95]
+
+VAR_SE_METHOD = "hall_sheather"   # VaR standard error: "hall_sheather" (corrected)
+                                  # or "paper" (kernel density, min. 10% of data in window)
+RUN_PAPER_STYLE = True      # Part E: raw estimates for paper-style figures (minutes)
+PS_ALPHAS = [4.0, 2.5]      # a light tail and a storm-like tail
+PS_NS = [200, 1000] if QUICK_TEST else [200, 1000, 5000]
+PS_LEVELS = [0.90, 0.975]   # figures use the first; the table shows both
+
+MIN_EXPECTED_OBS = 10       # "beyond the data" if fewer observations expected above
+TIE_REL = 0.05              # winner map: best two within 5% count as a tie
 WORKERS = max(1, (os.cpu_count() or 2) - 2)   # leave two cores free
 MEASURES_ORDER = ["VaR", "ES", "Extremile", "Expectile"]
 
@@ -122,7 +175,22 @@ def kde_at(xs, t0, min_share=0.10):
 
 
 def var_se(xs, p):
+    """Paper-style s.e.: kernel density at the VaR, window >= 10% of the data."""
     return np.sqrt(p * (1 - p) / len(xs)) / kde_at(xs, var_est(xs, p))
+
+
+def var_se_hall_sheather(xs, p):
+    """Corrected s.e.: Corollary 3.12 with the sparsity 1/f estimated from two
+    nearby order statistics, [VaR(p+h) - VaR(p-h)] / (2h), with the Hall-Sheather
+    (1988) bandwidth h, which shrinks like n^(-1/3)."""
+    from scipy.stats import norm
+    n = len(xs)
+    q = norm.ppf(p)
+    h = n ** (-1 / 3) * norm.ppf(0.975) ** (2 / 3) \
+        * (1.5 * norm.pdf(q) ** 2 / (2 * q ** 2 + 1)) ** (1 / 3)
+    lo, hi = max(p - h, 1 / (n + 1)), min(p + h, n / (n + 1))
+    sparsity = (var_est(xs, hi) - var_est(xs, lo)) / (hi - lo)
+    return np.sqrt(p * (1 - p) / n) * sparsity
 
 
 def expectile_est(xs, delta):
@@ -141,7 +209,8 @@ def expectile_se(xs, delta, t0=None):
 def estimate_and_se(name, xs, p):
     """Estimate and its asymptotic s.e. for a SORTED sample xs."""
     if name == "VaR":
-        return var_est(xs, p), var_se(xs, p)
+        se = var_se_hall_sheather(xs, p) if VAR_SE_METHOD == "hall_sheather" else var_se(xs, p)
+        return var_est(xs, p), se
     if name == "ES":
         return e_M(xs, d_ES, p), se_eM(xs, d_ES, p)
     if name == "Extremile":
@@ -182,6 +251,12 @@ def true_expectile(delta, a):
     mean = a / (a - 1)
     up = lambda c: c ** (1 - a) / (a - 1)                     # E[(X-c)+], c >= 1
     return brentq(lambda c: delta * up(c) - (1 - delta) * (c - mean + up(c)), 1.0, 1e9)
+
+
+def expected_obs_above(alpha, n, level):
+    """n * P(X > capital) for Pareto(alpha), capital = true ES at `level`."""
+    capital = true_es(level, alpha)
+    return n * capital ** (-alpha)
 
 
 def true_param(name, capital, a):
@@ -363,6 +438,178 @@ def part_c(grid):
 
 
 # ===========================================================================
+# PART D - VaR INTERVAL: WHICH DENSITY ESTIMATE MAKES IT WORK?
+# ===========================================================================
+def kde_silverman(xs, t0):
+    n = len(xs)
+    iqr = np.subtract(*np.percentile(xs, [75, 25]))
+    h = 0.9 * min(xs.std(ddof=1), iqr / 1.34) * n ** (-0.2)
+    return np.mean(np.exp(-0.5 * ((t0 - xs) / h) ** 2)) / (h * np.sqrt(2 * np.pi))
+
+
+def varbw_one(setting):
+    a, n, lev = setting
+    rng = np.random.default_rng([int(a * 10), n, int(lev * 1000), 11])
+    capital = true_es(lev, a)
+    p = true_param("VaR", capital, a)
+    f_true = a * capital ** (-a - 1)                  # Pareto density at the true VaR
+    hits = {"paper rule": 0, "Silverman": 0, "Hall-Sheather": 0, "true f": 0}
+    chunk = max(1, 1_000_000 // n)
+    for start in range(0, R, chunk):
+        m_ = min(chunk, R - start)
+        xs_all = np.sort(pareto_q(rng.random((m_, n)), a), axis=1)
+        for xs in xs_all:
+            v = var_est(xs, p)
+            base = np.sqrt(p * (1 - p) / n)
+            for key, f in (("paper rule", kde_at(xs, v)), ("Silverman", kde_silverman(xs, v)),
+                           ("true f", f_true)):
+                hits[key] += abs(v - capital) <= Z * base / f
+            hits["Hall-Sheather"] += abs(v - capital) <= Z * var_se_hall_sheather(xs, p)
+    return [dict(alpha=a, n=n, level=lev, density=k, coverage=h / R) for k, h in hits.items()]
+
+
+def part_d():
+    path = HERE / "sim_var_bandwidth.csv"
+    done = pd.read_csv(path) if path.exists() else pd.DataFrame()
+    if not done.empty and "Hall-Sheather" not in set(done.density):
+        done = pd.DataFrame()                 # older file without Hall-Sheather: redo
+    todo = [(a, n, lev) for n in VARBW_NS for a in ALPHAS for lev in VARBW_LEVELS
+            if done.empty or done[(done.alpha == a) & (done.n == n)
+                                  & (done.level == lev)].empty]
+    banner(f"PART D - VaR COVERAGE BY DENSITY ESTIMATE: {len(todo)} settings to run")
+    if todo:
+        with ProcessPoolExecutor(WORKERS) as ex:
+            for k, rows in enumerate(ex.map(varbw_one, todo), 1):
+                done = pd.concat([done, pd.DataFrame(rows)], ignore_index=True)
+                done.to_csv(path, index=False)
+                print(f"  [{k}/{len(todo)}] {todo[k - 1]} done")
+    print_var_bandwidth(done)
+    return done
+
+
+def print_var_bandwidth(res):
+    for lev in sorted(res.level.unique()):
+        print(f"\nCoverage of the VaR 95% interval at the ES-{lev * 100:g} capital")
+        tab = res[res.level == lev].pivot_table(index=["alpha", "n"], columns="density",
+                                                values="coverage")
+        cols = [c for c in ["paper rule", "Silverman", "Hall-Sheather", "true f"] if c in tab]
+        print(tab[cols].map(lambda v: f"{v:.0%}").to_string())
+
+
+# ===========================================================================
+# PART E - RAW ESTIMATES FOR PAPER-STYLE FIGURES
+# ===========================================================================
+TRUE_SE_BIG = 1_000_000     # large sample standing in for the true distribution
+
+
+def true_asymptotic_se(name, p, a, n, big):
+    """The theorem's asymptotic s.e. at sample size n, evaluated with the TRUE
+    distribution (as in the paper's Figures 2 and 5) - no estimation from the sample."""
+    k = np.sqrt(len(big) / n)
+    if name == "VaR":
+        q0 = pareto_q(p, a)
+        return np.sqrt(p * (1 - p) / n) / (a * q0 ** (-a - 1))   # exact density
+    if name == "ES":
+        return se_eM(big, d_ES, p) * k
+    if name == "Extremile":
+        return se_eM(big, d_extremile, p) * k
+    return expectile_se(big, p) * k
+
+
+def raw_one(setting):
+    a, n, lev = setting
+    rng = np.random.default_rng([int(a * 10), n, int(lev * 1000), 21])
+    capital = true_es(lev, a)
+    params = {m: true_param(m, capital, a) for m in MEASURES_ORDER}
+    big = np.sort(pareto_q(np.random.default_rng([int(a * 10), 99]).random(TRUE_SE_BIG), a))
+    se_true = {m: true_asymptotic_se(m, params[m], a, n, big) for m in MEASURES_ORDER}
+    rows = []
+    chunk = max(1, 1_000_000 // n)
+    for start in range(0, R, chunk):
+        m_ = min(chunk, R - start)
+        xs_all = np.sort(pareto_q(rng.random((m_, n)), a), axis=1)
+        for xs in xs_all:
+            for m in MEASURES_ORDER:
+                e, se = estimate_and_se(m, xs, params[m])
+                se_p = var_se(xs, params[m]) if m == "VaR" else se
+                rows.append((a, n, lev, m, e / capital, (e - capital) / se,
+                             (e - capital) / se_p, (e - capital) / se_true[m]))
+    return rows
+
+
+def part_e():
+    path = HERE / "sim_raw_estimates.csv"
+    cols = ["alpha", "n", "level", "measure", "ratio", "z", "z_paper", "z_true"]
+    done = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=cols)
+    if "z_true" not in done.columns:
+        done = pd.DataFrame(columns=cols)     # older file: redo with corrected VaR
+    todo = [(a, n, l) for a in PS_ALPHAS for n in PS_NS for l in PS_LEVELS
+            if done[(done.alpha == a) & (done.n == n) & (done.level == l)].empty]
+    banner(f"PART E - RAW ESTIMATES FOR PAPER-STYLE FIGURES: {len(todo)} settings to run")
+    if todo:
+        with ProcessPoolExecutor(WORKERS) as ex:
+            for k, rows in enumerate(ex.map(raw_one, todo), 1):
+                done = pd.concat([done, pd.DataFrame(rows, columns=cols)], ignore_index=True)
+                done.to_csv(path, index=False)
+                print(f"  [{k}/{len(todo)}] {todo[k - 1]} done")
+    done = _numeric_raw(done)
+    paper_style_table(done)
+    return done
+
+
+def _numeric_raw(raw):
+    raw = raw.copy()
+    for c in ("alpha", "n", "level", "ratio", "z", "z_paper", "z_true"):
+        raw[c] = pd.to_numeric(raw[c], errors="coerce")
+    raw["n"] = raw["n"].astype(int)
+    return raw
+
+
+def paper_style_table(raw):
+    """Bias, standard deviation and RMSE of estimate/truth (in % of the true
+    capital), and coverage of the formula interval - like the paper's Table S1."""
+    g = raw.groupby(["alpha", "n", "level", "measure"])
+    tab = pd.DataFrame({"bias": g.ratio.mean() - 1,
+                        "sd": g.ratio.std(),
+                        "rmse": g.ratio.apply(lambda r: np.sqrt(np.mean((r - 1) ** 2))),
+                        "coverage": g.z.apply(lambda z: np.mean(np.abs(z) <= Z)),
+                        "coverage_paper_rule": g.z_paper.apply(
+                            lambda z: np.mean(np.abs(z) <= Z)),
+                        # shape of the sampling distribution (true s.e.):
+                        "below_truth": g.ratio.apply(lambda r: np.mean(r < 1)),
+                        "miss_low": g.z_true.apply(lambda z: np.mean(z < -Z)),
+                        "miss_high": g.z_true.apply(lambda z: np.mean(z > Z)),
+                        }).reset_index()
+    tab["measure"] = pd.Categorical(tab.measure, MEASURES_ORDER, ordered=True)
+    tab = tab.sort_values(["level", "alpha", "n", "measure"])
+    tab.to_csv(HERE / "sim_table_bias_sd_rmse.csv", index=False)
+    lines = [r"\begin{tabular}{rrlrrrr}", r"\hline",
+             r"$a$ & $n$ & measure & bias & s.d. & RMSE & coverage \\", r"\hline"]
+    for lev in PS_LEVELS:
+        lines.append(rf"\multicolumn{{7}}{{l}}{{capital = true ES-{lev * 100:g}}} \\")
+        for _, r_ in tab[tab.level == lev].iterrows():
+            lines.append(f"{r_.alpha:g} & {int(r_.n)} & {r_.measure} & {r_.bias:+.1%} & "
+                         f"{r_.sd:.1%} & {r_.rmse:.1%} & {r_.coverage:.0%} \\\\"
+                         .replace("%", r"\%"))
+    lines += [r"\hline", r"\end{tabular}"]
+    (HERE / "sim_table_bias_sd_rmse.tex").write_text("\n".join(lines) + "\n")
+    for lev in PS_LEVELS:
+        print(f"\nEstimate / truth, capital = true ES-{lev * 100:g} "
+              "(bias, s.d. and RMSE in % of the true capital)")
+        sub = tab[tab.level == lev]
+        print(sub.drop(columns="level").to_string(index=False, formatters={
+            "bias": "{:+.1%}".format, "sd": "{:.1%}".format, "rmse": "{:.1%}".format,
+            "coverage": "{:.0%}".format, "coverage_paper_rule": "{:.0%}".format,
+            "below_truth": "{:.0%}".format, "miss_low": "{:.1%}".format,
+            "miss_high": "{:.1%}".format}))
+    print("coverage: 95% interval from the sample (VaR: Hall-Sheather s.e.); "
+          "coverage_paper_rule: VaR with the paper's density rule")
+    print("below_truth: share of estimates below the true capital (50% if symmetric); "
+          "miss_low / miss_high: share of true-s.e. intervals lying above / below the truth "
+          "(2.5% each if normal)")
+
+
+# ===========================================================================
 # FIGURES (Vilnius University colours)
 # ===========================================================================
 VU_BURGUNDY, VU_PINK = "#78003F", "#E64164"
@@ -396,6 +643,25 @@ def save(fig, name):
     print(f"saved {HERE / name}.pdf and .png")
 
 
+def _beyond(df):
+    return np.array([expected_obs_above(a, n, l) < MIN_EXPECTED_OBS
+                     for a, n, l in zip(df.alpha, df.n, df.level)])
+
+
+def _plot_split(ax, x, y, beyond, look, label=None):
+    """Solid line + filled markers where supported by data, dotted line +
+    hollow markers where fewer than MIN_EXPECTED_OBS observations lie above."""
+    x, y, beyond = np.asarray(x), np.asarray(y), np.asarray(beyond)
+    ok = ~beyond
+    ax.plot(x, y, color=look["color"], lw=1.3, ls=":", zorder=1)
+    ax.plot(np.where(ok, x, np.nan), np.where(ok, y, np.nan), color=look["color"],
+            lw=2.4, zorder=2)
+    ax.plot(x[ok], y[ok], ls="none", marker=look["marker"], color=look["color"],
+            zorder=3, label=label)
+    ax.plot(x[~ok], y[~ok], ls="none", marker=look["marker"], mfc="white",
+            mec=look["color"], mew=1.5, zorder=3)
+
+
 def figure_price(res, n):
     sub = res[res.n == n]
     fig, axes = plt.subplots(2, 3, figsize=(12, 8), sharex=True, sharey=True)
@@ -405,31 +671,39 @@ def figure_price(res, n):
         ax.axis("off")                        # unused panels (only in a quick test)
     for ax, a in zip(axes, alphas):
         s = sub[sub.alpha == a]
+        levs = sorted(s.level.unique())
         for m in MEASURES_ORDER:
             sm = s[s.measure == m].sort_values("level")
-            ax.plot(range(len(sm)), sm.true_rel_width, label=m, **LOOK[m])
+            _plot_split(ax, range(len(sm)), sm.true_rel_width, _beyond(sm), LOOK[m], m)
         ax.set_title(f"Tail index a = {a:g}" + ("  (variance infinite)" if a <= 2 else ""),
                      loc="left", fontweight="bold")
-        levs = sorted(s.level.unique())
         ax.set_xticks(range(len(levs)))
         ax.set_xticklabels([f"ES-{l * 100:g}" for l in levs])
         ax.tick_params(labelbottom=True, labelleft=True)
         ax.set_xlabel("Capital level (true ES at this level)")
         ax.set_ylabel("True relative width (95%)")
         ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
-    axes[0].legend(loc="upper left")
     ax = axes[-1]
     ax.axis("off")
-    ax.text(0.02, 0.95,
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=LOOK[m]["color"], marker=LOOK[m]["marker"], lw=2.4)
+               for m in MEASURES_ORDER]
+    handles.append(Line2D([], [], color=VU_DARK_GREY, ls=":", marker="o", mfc="white",
+                          mec=VU_DARK_GREY))
+    labels = MEASURES_ORDER + [f"< {MIN_EXPECTED_OBS} observations expected above the capital"]
+    ax.legend(handles, labels, loc="upper left", fontsize=9.5, frameon=False)
+    ax.text(0.02, 0.58,
             "How to read this figure\n\n"
             "Losses are simulated from a Pareto distribution\n"
             "with tail index a (smaller a = heavier tail).\n\n"
             "At each capital level, all four measures are set\n"
             "to the level that gives exactly the TRUE capital.\n\n"
-            f"Vertical axis: spread of {R} estimates around the\n"
-            "truth (2.5%-97.5%), relative to the capital.\n"
-            "Lower = the measure pins down the capital\n"
-            "more precisely. No formula is involved.",
+            f"Vertical axis: spread of the R = {R} estimates\n"
+            "around the truth (2.5%-97.5%), relative to the\n"
+            "capital. Lower = the measure pins down the capital\n"
+            "more precisely. No formula is involved.\n\n"
+            "Hollow markers: the sample barely reaches this\n"
+            "capital, so every estimate is mostly extrapolation.",
             transform=ax.transAxes, va="top", fontsize=9.5, linespacing=1.35)
     if SHOW_TITLES:
         fig.suptitle(f"True statistical price at matched capital, n = {n}",
@@ -438,23 +712,93 @@ def figure_price(res, n):
     save(fig, f"sim_price_n{n}")
 
 
-def figure_coverage(res):
-    fig, axes = plt.subplots(1, len(NS), figsize=(13, 4.5), sharey=True)
-    lev = 0.95
-    for ax, n in zip(axes, NS):
+def figure_winner_map(res):
+    ns = sorted(res.n.unique())
+    fig, axes = plt.subplots(1, len(ns), figsize=(4.6 * len(ns), 4.6), sharey=True)
+    axes = np.atleast_1d(axes)
+    short = {"VaR": "VaR", "ES": "ES", "Extremile": "Extr.", "Expectile": "Expt."}
+    for ax, n in zip(axes, ns):
+        sub = res[res.n == n]
+        alphas = sorted(sub.alpha.unique(), reverse=True)
+        levs = sorted(sub.level.unique())
+        for i, a in enumerate(alphas):
+            for j, l in enumerate(levs):
+                cell = sub[(sub.alpha == a) & (sub.level == l)].sort_values("true_rel_width")
+                best, runner = cell.iloc[0], cell.iloc[1]
+                tie = (runner.true_rel_width - best.true_rel_width) / best.true_rel_width < TIE_REL
+                beyond = expected_obs_above(a, n, l) < MIN_EXPECTED_OBS
+                face = "#EFEFEF" if tie else LOOK[best.measure]["color"]
+                ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, facecolor=face,
+                             edgecolor="white", lw=1.5,
+                             hatch="////" if beyond else None))
+                txt_col = VU_DARK_GREY if tie else "white"
+                name = (f"{short[best.measure]} ≈ {short[runner.measure]}" if tie
+                        else short[best.measure])
+                box = dict(boxstyle="round,pad=0.15", fc=face, ec="none") if beyond else None
+                ax.text(j, i + 0.12, name, ha="center", va="center", color=txt_col,
+                        fontweight="bold", fontsize=9.5 if tie else 10, bbox=box)
+                ax.text(j, i - 0.2, f"{best.true_rel_width:.0%} vs {runner.true_rel_width:.0%}",
+                        ha="center", va="center", color=txt_col, fontsize=7.5, bbox=box)
+        ax.set_xlim(-0.5, len(levs) - 0.5)
+        ax.set_ylim(len(alphas) - 0.5, -0.5)
+        ax.set_xticks(range(len(levs)))
+        ax.set_xticklabels([f"ES-{l * 100:g}" for l in levs])
+        ax.set_yticks(range(len(alphas)))
+        ax.set_yticklabels([f"a = {a:g}" for a in alphas])
+        ax.tick_params(labelleft=True)
+        ax.grid(False)
+        ax.set_title(f"n = {n}", loc="left", fontweight="bold")
+        ax.set_xlabel("Capital level (true ES at this level)")
+    axes[0].set_ylabel("Tail index (heavier tail ↓)")
+    fig.text(0.5, -0.06, "Each cell: the most precise measure at matched capital, with its true "
+             "relative width vs the second best.\nGrey cells with '≈': the two best differ by "
+             f"less than {TIE_REL:.0%} (within simulation noise). Hatched cells: fewer than "
+             f"{MIN_EXPECTED_OBS} observations expected above the capital.",
+             ha="center", fontsize=9, linespacing=1.4)
+    if SHOW_TITLES:
+        fig.suptitle("Which risk measure pins down the capital most precisely?",
+                     color=VU_BURGUNDY, fontweight="bold")
+    fig.tight_layout()
+    save(fig, "sim_winner_map")
+
+
+def figure_coverage(res, lev=0.90, vb=None):
+    ns = sorted(res.n.unique())
+    fig, axes = plt.subplots(1, len(ns), figsize=(4.4 * len(ns), 4.6), sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, n in zip(axes, ns):
         s = res[(res.n == n) & (res.level == lev)]
         for m in MEASURES_ORDER:
             sm = s[s.measure == m].sort_values("alpha", ascending=False)
-            ax.plot(sm.alpha, sm.formula_coverage, label=m, **LOOK[m])
+            if m == "VaR" and vb is not None and "Hall-Sheather" in set(vb.density):
+                for dens, look in (("Hall-Sheather", LOOK["VaR"]),
+                                   ("paper rule", dict(color=VU_LIGHT_GREY, marker="D"))):
+                    v = vb[(vb.n == n) & (vb.level == lev) & (vb.density == dens)] \
+                        .sort_values("alpha", ascending=False)
+                    _plot_split(ax, v.alpha, v.coverage, _beyond(v), look)
+                continue
+            _plot_split(ax, sm.alpha, sm.formula_coverage, _beyond(sm), LOOK[m], m)
         ax.axhline(0.95, color=VU_DARK_GREY, lw=1, ls="--")
-        ax.text(s.alpha.max(), 0.955, "nominal 95%", fontsize=8.5, ha="left", va="bottom")
+        ax.text(s.alpha.max(), 0.96, "nominal 95%", fontsize=8.5, ha="left", va="bottom")
         ax.invert_xaxis()
+        ax.set_ylim(0, 1.02)
         ax.set_title(f"n = {n}", loc="left", fontweight="bold")
         ax.set_xlabel("Tail index a  (heavier tail →)")
         ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
         ax.tick_params(labelleft=True)
-    axes[0].set_ylabel(f"Coverage of the paper's 95% interval (ES-{lev * 100:g} capital)")
-    axes[0].legend(loc="lower left")
+    axes[0].set_ylabel(f"Coverage of the paper's 95% interval\n(capital = true ES-{lev * 100:g})")
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=LOOK[m]["color"], marker=LOOK[m]["marker"], lw=2.4)
+               for m in MEASURES_ORDER]
+    labels = list(MEASURES_ORDER)
+    if vb is not None and "Hall-Sheather" in set(vb.density):
+        labels[0] = "VaR (Hall–Sheather)"
+        handles.append(Line2D([], [], color=VU_LIGHT_GREY, marker="D", lw=2.4))
+        labels.append("VaR (paper's density rule)")
+    handles.append(Line2D([], [], color=VU_DARK_GREY, ls=":", marker="o", mfc="white"))
+    labels.append(f"< {MIN_EXPECTED_OBS} obs. expected above capital")
+    fig.legend(handles, labels, loc="lower center", ncol=6, frameon=False,
+               bbox_to_anchor=(0.5, -0.06))
     if SHOW_TITLES:
         fig.suptitle("Do the framework's asymptotic intervals hold? (share containing the truth)",
                      color=VU_BURGUNDY, fontweight="bold")
@@ -462,19 +806,196 @@ def figure_coverage(res):
     save(fig, "sim_coverage")
 
 
+def figure_var_coverage(vb, lev=0.90):
+    sub = vb[vb.level == lev]
+    alphas = sorted(sub.alpha.unique(), reverse=True)
+    fig, axes = plt.subplots(1, len(alphas), figsize=(3.3 * len(alphas), 4), sharey=True)
+    axes = np.atleast_1d(axes)
+    styles = {"paper rule": dict(color=VU_MID_GREY, marker="D", ls="-"),
+              "Silverman": dict(color=VU_BURGUNDY, marker="o", ls="-"),
+              "Hall-Sheather": dict(color=VU_DARK_GREY, marker="v", ls="-"),
+              "true f": dict(color=VU_PINK, marker="s", ls="--")}
+    for ax, a in zip(axes, alphas):
+        s = sub[sub.alpha == a]
+        for k, st in styles.items():
+            sk = s[s.density == k].sort_values("n")
+            if sk.empty:
+                continue
+            ax.plot(sk.n, sk.coverage, lw=2.2, label=k, **st)
+        ax.axhline(0.95, color=VU_DARK_GREY, lw=1, ls="--")
+        ax.set_xscale("log")
+        ns = sorted(s.n.unique())
+        ax.set_xticks(ns)
+        ax.set_xticklabels([f"{v:,}" for v in ns], rotation=30)
+        ax.minorticks_off()
+        ax.set_ylim(0, 1.02)
+        ax.set_title(f"a = {a:g}", loc="left", fontweight="bold")
+        ax.set_xlabel("Sample size n")
+        ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+        ax.tick_params(labelleft=True)
+    axes[0].set_ylabel(f"Coverage of VaR 95% interval\n(capital = true ES-{lev * 100:g})")
+    axes[0].legend(loc="lower left", fontsize=9, title="density at the quantile",
+                   title_fontsize=9)
+    if SHOW_TITLES:
+        fig.suptitle("Why the VaR interval fails: the density estimate, not the formula",
+                     color=VU_BURGUNDY, fontweight="bold")
+    fig.tight_layout()
+    save(fig, "sim_var_coverage")
+
+
 # ===========================================================================
 # RUN
 # ===========================================================================
+def figure_boxplots(raw, lev=None):
+    lev = PS_LEVELS[0] if lev is None else lev
+    sub = raw[raw.level == lev]
+    alphas, ns = sorted(sub.alpha.unique(), reverse=True), sorted(sub.n.unique())
+    fig, axes = plt.subplots(len(alphas), len(ns), figsize=(3.6 * len(ns), 3.6 * len(alphas)),
+                             squeeze=False)
+    for i, a in enumerate(alphas):
+        for j, n in enumerate(ns):
+            ax = axes[i, j]
+            data = [sub[(sub.alpha == a) & (sub.n == n) & (sub.measure == m)].ratio
+                    for m in MEASURES_ORDER]
+            bp = ax.boxplot(data, whis=(2.5, 97.5), showfliers=False, patch_artist=True,
+                            widths=0.6, medianprops=dict(color="white", lw=2))
+            for box, m in zip(bp["boxes"], MEASURES_ORDER):
+                box.set(facecolor=LOOK[m]["color"], edgecolor=LOOK[m]["color"])
+            for k, m in enumerate(MEASURES_ORDER):
+                for part in ("whiskers", "caps"):
+                    for line in bp[part][2 * k:2 * k + 2]:
+                        line.set(color=LOOK[m]["color"], lw=1.5)
+            ax.axhline(1, color=VU_DARK_GREY, lw=1, ls="--")
+            ax.set_xticks(range(1, len(MEASURES_ORDER) + 1))
+            ax.set_xticklabels(MEASURES_ORDER, fontsize=9)
+            ax.grid(axis="x", visible=False)
+            ax.set_title(f"a = {a:g}, n = {n}", loc="left", fontweight="bold", fontsize=10)
+            if j == 0:
+                ax.set_ylabel("Estimate / true capital")
+        # same scale within a row, so the effect of n is visible
+        lo = min(ax.get_ylim()[0] for ax in axes[i]); hi = max(ax.get_ylim()[1] for ax in axes[i])
+        for ax in axes[i]:
+            ax.set_ylim(lo, hi)
+    fig.text(0.5, -0.03, f"Each box: {R} estimates of the same true capital (true ES-{lev * 100:g}), "
+             "divided by the truth; dashed line = perfect estimate.\nBox = middle 50% of "
+             "estimates, whiskers = middle 95%. Shorter whiskers = more precise. "
+             "All four measures target the same capital.", ha="center", fontsize=9,
+             linespacing=1.4)
+    if SHOW_TITLES:
+        fig.suptitle("How far off are the estimates? (paper-style boxplots)",
+                     color=VU_BURGUNDY, fontweight="bold")
+    fig.tight_layout()
+    save(fig, "sim_boxplots")
+
+
+def figure_densities(raw, lev=None, kind="true"):
+    """kind = "true":    error / TRUE asymptotic s.e.  -> does the theorem hold?
+                         (the paper's Figures 2 and 5)
+       kind = "plugin":  error / s.e. estimated from the sample -> does the
+                         interval computed from one sample work?"""
+    from scipy.stats import gaussian_kde, norm
+    lev = PS_LEVELS[0] if lev is None else lev
+    sub = raw[raw.level == lev]
+    alphas, ns = sorted(sub.alpha.unique(), reverse=True), sorted(sub.n.unique())
+    shades = dict(zip(ns, [VU_LIGHT_GREY, "#B0607F", VU_BURGUNDY][-len(ns):]))
+    if len(ns) == 3:
+        shades = {ns[0]: "#C7A0B4", ns[1]: "#B0607F", ns[2]: VU_BURGUNDY}
+    grid = np.linspace(-6, 6, 400)
+    fig, axes = plt.subplots(len(alphas), len(MEASURES_ORDER),
+                             figsize=(3.2 * len(MEASURES_ORDER), 3.2 * len(alphas)),
+                             sharex=True, sharey=True, squeeze=False)
+    for i, a in enumerate(alphas):
+        for j, m in enumerate(MEASURES_ORDER):
+            ax = axes[i, j]
+            ax.axvspan(-Z, Z, color=VU_LIGHT_GREY, alpha=0.35, lw=0)
+            ax.plot(grid, norm.pdf(grid), color=VU_DARK_GREY, lw=1.5, ls="--")
+            cov_lines = ["coverage"]
+            col = "z_true" if kind == "true" else "z"
+            for n in ns:
+                z = sub[(sub.alpha == a) & (sub.n == n) & (sub.measure == m)][col].to_numpy()
+                z = z[np.isfinite(z)]
+                cov_lines.append(f"n = {n}: {np.mean(np.abs(z) <= Z):.0%}")
+                ax.plot(grid, gaussian_kde(np.clip(z, -8, 8), bw_method=0.25)(grid),
+                        color=shades[n], lw=2)
+            # coverage as text in the empty upper-right corner
+            ax.text(0.98, 0.97, "\n".join(cov_lines), transform=ax.transAxes, ha="right",
+                    va="top", fontsize=8, color=VU_DARK_GREY, linespacing=1.3)
+            label = ("VaR (Hall–Sheather)" if m == "VaR" and kind == "plugin"
+                     and VAR_SE_METHOD == "hall_sheather" else m)
+            ax.set_title(f"{label}, a = {a:g}", loc="left", fontweight="bold", fontsize=10)
+            ax.tick_params(labelbottom=True, labelleft=True)
+            if i == len(alphas) - 1:
+                ax.set_xlabel("(estimate − truth) / true asymptotic s.e." if kind == "true"
+                              else "(estimate − truth) / estimated s.e.")
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=VU_DARK_GREY, ls="--", lw=1.5)] + \
+              [Line2D([], [], color=shades[n], lw=2.2) for n in ns]
+    ideal = "ideal N(0,1): theorem holds" if kind == "true" else "ideal N(0,1): intervals correct"
+    fig.legend(handles, [ideal] + [f"n = {n}" for n in ns],
+               loc="lower center", ncol=len(ns) + 1, frameon=False, bbox_to_anchor=(0.5, -0.07))
+    axes[0, 0].set_ylim(0, 0.62)
+    if kind == "true":
+        note = ("Errors divided by the TRUE asymptotic standard error of the theorem (as in "
+                "Figures 2 and 5 of Debrauwer et al.).\nIf the asymptotic theory holds at this "
+                "sample size, the curves match the dashed bell; share inside the grey band (top "
+                "right) should be 95%.")
+        title = "Is the estimator asymptotically normal? (paper-style, true standard error)"
+        fname = "sim_densities"
+    else:
+        note = ("Errors divided by the standard error ESTIMATED from each sample, i.e. what a "
+                "practitioner computes.\nCurves matching the bell = the 95% intervals work; "
+                "flatter = too narrow, taller = too wide (conservative).")
+        title = "Does the interval computed from one sample work? (estimated standard error)"
+        fname = "sim_densities_plugin"
+    fig.text(0.5, -0.13, note, ha="center", fontsize=9, linespacing=1.4)
+    if SHOW_TITLES:
+        fig.suptitle(f"{title}, capital = true ES-{lev * 100:g}",
+                     color=VU_BURGUNDY, fontweight="bold")
+    fig.tight_layout()
+    save(fig, fname)
+
+
+def load(name):
+    path = HERE / name
+    return pd.read_csv(path) if path.exists() else None
+
+
 if __name__ == "__main__":
     if QUICK_TEST:
         ALPHAS[:], NS[:], LEVELS[:] = [3.0, 2.5], [200, 1000], [0.90, 0.95]
-    part_a()
-    grid = part_b()
-    if RUN_BOOTSTRAP:
-        part_c(grid)
+
+    if PLOT_ONLY:
+        grid, vb = load("sim_grid.csv"), load("sim_var_bandwidth.csv")
+        raw = load("sim_raw_estimates.csv")
+        raw = _numeric_raw(raw) if raw is not None else None
+        if grid is None:
+            raise SystemExit("sim_grid.csv not found - run with PLOT_ONLY = False first")
+        if vb is not None:
+            print_var_bandwidth(vb)
+        if raw is not None:
+            paper_style_table(raw)
+    else:
+        part_a()
+        grid = part_b()
+        if RUN_BOOTSTRAP:
+            part_c(grid)
+        vb = part_d() if RUN_VAR_BANDWIDTH else load("sim_var_bandwidth.csv")
+        raw = part_e() if RUN_PAPER_STYLE else load("sim_raw_estimates.csv")
+        raw = _numeric_raw(raw) if raw is not None else None
+
     vu_style()
     banner("FIGURES")
     for n in sorted(grid.n.unique()):
         figure_price(grid, n)
-    figure_coverage(grid)
-    plt.show()
+    figure_winner_map(grid)
+    figure_coverage(grid, vb=vb)
+    if vb is not None:
+        figure_var_coverage(vb)
+    if raw is not None:
+        figure_boxplots(raw)
+        figure_densities(raw, kind="true")       # does the theorem hold?
+        if SHOW_PLUGIN_DENSITIES:
+            figure_densities(raw, kind="plugin") # does the practical interval work?
+    banner("DONE - all figures saved as PDF and PNG in " + str(HERE))
+    if SHOW_FIGURE_WINDOWS:
+        plt.show()
