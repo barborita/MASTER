@@ -1,0 +1,5 @@
+Series,Q(10),p-value (10),Q(20),p-value (20)
+loss L,97.5,0.000,164.1,0.000
+loss squared L^2,6148.8,0.000,8737.0,0.000
+residual Z,15.0,0.132,26.9,0.139
+residual squared Z^2,13.1,0.219,23.5,0.266
