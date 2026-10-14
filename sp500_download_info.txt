@@ -1,4 +1,4 @@
 Source: Yahoo Finance via yfinance, ticker ^GSPC
-Period requested: 2000-01-01 to 2025-01-01 (end exclusive)
-Downloaded on: 2026-10-12
-Rows: 6289
+Period requested: 2000-01-01 to 2026-10-01 (end exclusive)
+Downloaded on: 2026-10-14
+Rows: 6726

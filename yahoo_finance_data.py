@@ -1,7 +1,7 @@
 """
-DOWNLOAD THE FINANCIAL DATA - S&P 500 daily closing prices, 2000-2024
+DOWNLOAD THE FINANCIAL DATA - S&P 500 daily closing prices, 2000 to 30 Sept 2026
 =====================================================================
-Run once. Saves sp500_daily_2000_2024.csv in the same folder as this script,
+Run once. Saves sp500_daily_2000_2026Q3.csv in the same folder as this script,
 plus a small text file recording when and from where the data were downloaded
 (state this in the thesis, since Yahoo data can be revised).
 
@@ -16,8 +16,8 @@ import yfinance as yf
 
 HERE = Path(__file__).parent
 TICKER = "^GSPC"            # S&P 500 index on Yahoo Finance
-START, END = "2000-01-01", "2025-01-01"   # END is exclusive: last day = 31 Dec 2024
-OUT = HERE / "sp500_daily_2000_2024.csv"
+START, END = "2000-01-01", "2026-10-01"   # END is exclusive: last day = 30 Sept 2026
+OUT = HERE / "sp500_daily_2000_2026Q3.csv"
 
 raw = yf.download(TICKER, start=START, end=END, interval="1d",
                   auto_adjust=False, progress=False)
@@ -40,7 +40,7 @@ print(f"rows:            {len(data)}")
 print(f"first / last:    {data.index[0].date()}  /  {data.index[-1].date()}")
 print(f"missing values:  {int(data['close'].isna().sum())}")
 print(f"largest gap:     {int(gaps.max())} days (weekends/holidays: up to 4-5 is normal;"
-      " ~6 around 11 Sept 2001)")
+      " 7 around 11 Sept 2001)")
 print(f"close range:     {data['close'].min():.2f} to {data['close'].max():.2f}")
 
 (HERE / "sp500_download_info.txt").write_text(
@@ -53,4 +53,4 @@ print("saved sp500_download_info.txt (cite the download date in the thesis)")
 # FALLBACK (if Yahoo blocks the download):
 # Stooq offers the full S&P 500 history as a CSV without an account:
 #   open  https://stooq.com/q/d/l/?s=^spx&i=d  in a browser, save the file,
-#   then keep the rows from 2000-01-01 to 2024-12-31 and the 'Close' column.
+#   then keep the rows from 2000-01-01 to 2026-09-30 and the 'Close' column.

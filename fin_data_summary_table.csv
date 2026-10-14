@@ -1,10 +1,10 @@
 Statistic,Value
-Trading days (losses),6288
-Period,2000-01-04 to 2024-12-31
-Mean (%),-0.022
-Standard deviation (%),1.223
-Skewness,0.39
-Excess kurtosis,10.4
+Trading days (losses),6725
+Period,2000-01-04 to 2026-09-30
+Mean (%),-0.025
+Standard deviation (%),1.212
+Skewness,0.35
+Excess kurtosis,10.7
 Largest loss (%),12.8 (2020-03-16)
 Largest gain (%),11.0 (2008-10-13)
-Days beyond 4 s.d. (normal: expected),40 (0.4)
+Days beyond 4 s.d. (normal: expected),44 (0.4)

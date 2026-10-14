@@ -2,7 +2,7 @@
 FINANCIAL DATA ANALYSIS - S&P 500 daily losses, GARCH-filtered
 ==============================================================
 Third empirical part of the thesis, after the storms and the simulation.
-Reads sp500_daily_2000_2024.csv (same folder) and runs, in order:
+Reads the CSV named in CSV below (same folder) and runs, in order:
 
 PART 1  Data and overview figure: price, daily losses, rolling volatility,
         distribution vs normal                      -> fin_overview
@@ -47,7 +47,8 @@ import warnings
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 HERE = Path(__file__).parent
-CSV = HERE / "sp500_daily_2000_2024.csv"
+CSV = HERE / "sp500_daily_2000_2026Q3.csv"   # data file made by the download script
+PERIOD = "2000--2026Q3"                         # set from the data in part1()
 Z95 = 1.96
 B = 1000                       # bootstrap resamples (Part 4)
 R_SUB = 2000                   # random subsamples per size (Part 6)
@@ -223,7 +224,7 @@ def reliable(name, xs, p, value):
 # PART 1 - DATA AND OVERVIEW
 # ======================================================================
 CRISES = [("2000-03-24", "2002-10-09", "dot-com"), ("2007-10-09", "2009-03-09", "financial crisis"),
-          ("2020-02-19", "2020-03-23", "COVID")]
+          ("2020-02-19", "2020-03-23", "COVID"), ("2025-04-02", "2025-04-08", "tariffs")]
 
 
 def shade(ax, labels=False):
@@ -239,6 +240,8 @@ def part1():
         raise SystemExit(f"{CSV.name} not found - run the download script first.")
     data = pd.read_csv(CSV, parse_dates=["date"], index_col="date")
     loss = (-100 * np.log(data["close"]).diff()).dropna().rename("loss")
+    global PERIOD
+    PERIOD = f"{loss.index[0].year}--{loss.index[-1]:%Y-%m}"
     banner("PART 1 - DATA: S&P 500 daily losses in % (positive = the index fell)")
     big = int((loss.abs() > 4 * loss.std()).sum())
     summary = pd.DataFrame({
@@ -252,7 +255,7 @@ def part1():
                   f"{-loss.min():.1f} ({loss.idxmin().date()})",
                   f"{big} ({len(loss) * 2 * stats.norm.sf(4):.1f})"]})
     print(summary.to_string(index=False))
-    latex_table(summary, "fin_data_summary.tex", "S\\&P 500 daily losses, 2000--2024",
+    latex_table(summary, "fin_data_summary.tex", f"S\\&P 500 daily losses, {PERIOD}",
                 "tab:fin-data")
 
     vol = loss.rolling(21).std()
@@ -528,7 +531,7 @@ def figure_sweep(res, n):
     axes[5].axis("off")
     axes[5].text(0.02, 0.95, "How to read this figure\n\n"
                  "Data: GARCH-standardised S&P 500 losses,\n"
-                 f"n = {n} days, 2000-2024.\n\n"
+                 f"n = {n} days, {PERIOD.replace('--', ' to ')}.\n\n"
                  "Bottom axis: capital for one day, in units of\n"
                  "that day's volatility; capital = mu + sigma_t x value.\n"
                  "All four measures are tuned to this capital;\n"
