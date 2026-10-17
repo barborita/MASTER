@@ -60,7 +60,7 @@ MIN_TAIL_OBS = 10              # same reliability rules as for the storms
 GRID_MASS_MIN = 0.9
 SHOW_TITLES = True             # False for the thesis (LaTeX caption instead)
 SHOW_FIGURE_WINDOWS = False    # True: open the figures at the end
-MAKE_LITHUANIAN = True        # also save every figure in Lithuanian as name_lt.pdf/.png
+MAKE_LITHUANIAN = True        # also save every figure in Lithuanian: graphs_lt/name_lt.pdf/.png
                               # (translations: lt_figures.py)
 MEASURES = ["VaR", "ES", "Extremile", "Expectile"]
 rng = np.random.default_rng(2026)

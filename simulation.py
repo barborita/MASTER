@@ -95,7 +95,7 @@ PLOT_ONLY = False           # True: no computation, redraw figures from the CSVs
 SHOW_FIGURE_WINDOWS = False # True: also open the figures in windows at the end
                             # (the script then waits until you close them)
 SHOW_PLUGIN_DENSITIES = False   # optional extra figure, see docstring
-MAKE_LITHUANIAN = True        # also save every figure in Lithuanian as name_lt.pdf/.png
+MAKE_LITHUANIAN = True        # also save every figure in Lithuanian: graphs_lt/name_lt.pdf/.png
                               # (translations: lt_figures.py)
 QUICK_TEST = False          # True: tiny run (R = 100) to check everything works
 R = 100 if QUICK_TEST else 2000

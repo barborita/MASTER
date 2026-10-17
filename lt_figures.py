@@ -4,7 +4,7 @@ LITHUANIAN COPIES OF THE THESIS FIGURES
 Used by Master_thesis_code.py, simulation.py and financial_analysis.py.
 After a figure is saved in English as  name.pdf / name.png, save_lithuanian()
 translates every text in it (titles, axis labels, tick labels, legends, notes)
-and saves the same figure as  name_lt.pdf / name_lt.png.
+and saves the same figure as  graphs_lt/name_lt.pdf / name_lt.png.
 
 - Translations are in the table TRANSLATIONS below: change a Lithuanian term
   there and it changes in every figure.
@@ -20,6 +20,7 @@ from matplotlib.text import Text
 from matplotlib.axis import Axis
 from matplotlib.ticker import Formatter
 
+LT_FOLDER = "graphs_lt"       # Lithuanian figures are saved in this subfolder
 COLLECT_FILE = os.environ.get("LT_COLLECT")   # test runs only: list all figure texts
 
 
@@ -236,6 +237,19 @@ TRANSLATIONS = {
      "Basel one-year window."):
     (" atsitiktinių GARCH liekanų poimčių; ūsai – vidurinieji 95%. n = 250 – Bazelio "
      "vienerių metų langas."),
+
+    # ---- earlier storm figures (week 1 versions in graphs/) -------------------
+    "Capital ($bn, 2023)": "Kapitalas (mlrd. $, 2023 m. kainomis)",
+    "Capital requirement, expressed as the ES level giving the same capital":
+        "Kapitalo reikalavimas, išreikštas ES lygiu, duodančiu tą patį kapitalą",
+    "Capital level (equivalent ES level τ)": "Kapitalo lygis (atitinkamas ES lygis τ)",
+    "Relative width of 95% CI": "95% PI santykinis plotis",
+    "Statistical price of risk measures, severe storms (n = ":
+        "Rizikos matų statistinė kaina, stiprios audros (n = ",
+    "unreliable": "nepatikima",
+    "(grid mass < ": "(svorio dalis imtyje < ",
+    "Mean (flat)": "Vidurkis (pastovus svoris)",
+    "(unbounded spike)": "(neaprėžtas smaigalys)",
 }
 
 # patterns with numbers that change between runs (applied before TRANSLATIONS)
@@ -317,10 +331,12 @@ def save_lithuanian(fig, stem, dpi=300):
         txt = t.get_text()
         if txt:
             t.set_text(translate(txt))
+    folder = stem.parent / LT_FOLDER
+    folder.mkdir(exist_ok=True)
     for ext in ("pdf", "png"):
-        fig.savefig(stem.parent / f"{stem.name}_lt.{ext}", dpi=dpi)
+        fig.savefig(folder / f"{stem.name}_lt.{ext}", dpi=dpi)
     _report_untranslated(fig, stem)
-    print(f"saved {stem.name}_lt.pdf and .png (Lithuanian)")
+    print(f"saved {LT_FOLDER}/{stem.name}_lt.pdf and .png (Lithuanian)")
 
 
 # words that may stay as they are in a Lithuanian figure

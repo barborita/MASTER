@@ -56,7 +56,7 @@ MIN_TAIL_OBS = 10        # VaR, ES, expectile: reliable if >= 10 observations li
                          # (both thresholds are own choices - state them in the thesis)
 rng = np.random.default_rng(2026)          # fixed seed -> reproducible bootstrap
 RUN_VALIDATION = True                      # Part 6 (about a minute)
-MAKE_LITHUANIAN = True        # also save every figure in Lithuanian as name_lt.pdf/.png
+MAKE_LITHUANIAN = True        # also save every figure in Lithuanian: graphs_lt/name_lt.pdf/.png
                               # (translations: lt_figures.py)
 
 
