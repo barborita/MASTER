@@ -43,6 +43,7 @@ from scipy.optimize import brentq
 from scipy import stats
 from arch import arch_model
 from statsmodels.stats.diagnostic import acorr_ljungbox, het_arch
+from lt_figures import save_lithuanian
 import warnings
 warnings.filterwarnings("ignore", category=FutureWarning)
 
@@ -50,7 +51,7 @@ HERE = Path(__file__).parent
 CSV = HERE / "sp500_daily_2000_2026Q3.csv"   # data file made by the download script
 PERIOD = "2000--2026Q3"                         # set from the data in part1()
 Z95 = 1.96
-B = 1000                       # bootstrap resamples (Part 4)
+B = 5000                       # bootstrap resamples (Parts 4 and 5)
 R_SUB = 2000                   # random subsamples per size (Part 6)
 SUB_NS = [250, 1000]           # Basel window (one year) and four years
 SUB_LEVELS = [0.90, 0.95, 0.975, 0.99]
@@ -59,6 +60,8 @@ MIN_TAIL_OBS = 10              # same reliability rules as for the storms
 GRID_MASS_MIN = 0.9
 SHOW_TITLES = True             # False for the thesis (LaTeX caption instead)
 SHOW_FIGURE_WINDOWS = False    # True: open the figures at the end
+MAKE_LITHUANIAN = True        # also save every figure in Lithuanian as name_lt.pdf/.png
+                              # (translations: lt_figures.py)
 MEASURES = ["VaR", "ES", "Extremile", "Expectile"]
 rng = np.random.default_rng(2026)
 
@@ -84,6 +87,8 @@ def save(fig, name):
     for ext in ("pdf", "png"):
         fig.savefig(HERE / f"{name}.{ext}", dpi=300)
     print(f"saved {name}.pdf and .png")
+    if MAKE_LITHUANIAN:
+        save_lithuanian(fig, HERE / name)
 
 
 def title(fig_or_ax, text, **kw):

@@ -43,18 +43,21 @@ import matplotlib.pyplot as plt
 from scipy.optimize import brentq
 from scipy.stats import gaussian_kde
 from scipy.integrate import quad
+from lt_figures import save_lithuanian
 
 HERE = Path(__file__).parent
 CSV_PATH = HERE / "events-US-1980-2024-Q4.csv"
 CPI_2023, CPI_2024 = 304.702, 313.689      # CPI-U annual averages
 Z = 1.96                                   # 95% normal quantile
 B = 2000                                   # bootstrap resamples (Part 3)
-B_SWEEP = 1000                             # bootstrap resamples per point (Part 5)
+B_SWEEP = 5000                             # bootstrap resamples per point (Part 5)
 GRID_MASS_MIN = 0.9      # distortions: reliable if >= 90% of the weight lies within the data
 MIN_TAIL_OBS = 10        # VaR, ES, expectile: reliable if >= 10 observations lie above it
                          # (both thresholds are own choices - state them in the thesis)
 rng = np.random.default_rng(2026)          # fixed seed -> reproducible bootstrap
 RUN_VALIDATION = True                      # Part 6 (about a minute)
+MAKE_LITHUANIAN = True        # also save every figure in Lithuanian as name_lt.pdf/.png
+                              # (translations: lt_figures.py)
 
 
 # ===========================================================================
@@ -103,6 +106,8 @@ def vu_save(fig, name):
     for ext in ("pdf", "png"):
         fig.savefig(HERE / f"{name}.{ext}", dpi=300)
     print(f"saved {HERE / name}.pdf and .png")
+    if MAKE_LITHUANIAN:
+        save_lithuanian(fig, HERE / name)
 
 
 def banner(text, width=72):

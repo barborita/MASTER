@@ -85,6 +85,7 @@ from scipy.optimize import brentq
 from scipy.integrate import quad
 from scipy.stats import t as student_t
 from concurrent.futures import ProcessPoolExecutor
+from lt_figures import save_lithuanian
 
 HERE = Path(__file__).parent
 Z = 1.96
@@ -94,6 +95,8 @@ PLOT_ONLY = False           # True: no computation, redraw figures from the CSVs
 SHOW_FIGURE_WINDOWS = False # True: also open the figures in windows at the end
                             # (the script then waits until you close them)
 SHOW_PLUGIN_DENSITIES = False   # optional extra figure, see docstring
+MAKE_LITHUANIAN = True        # also save every figure in Lithuanian as name_lt.pdf/.png
+                              # (translations: lt_figures.py)
 QUICK_TEST = False          # True: tiny run (R = 100) to check everything works
 R = 100 if QUICK_TEST else 2000
 ALPHAS = [4.0, 3.0, 2.5, 2.2, 2.0]
@@ -641,6 +644,8 @@ def save(fig, name):
     for ext in ("pdf", "png"):
         fig.savefig(HERE / f"{name}.{ext}", dpi=300)
     print(f"saved {HERE / name}.pdf and .png")
+    if MAKE_LITHUANIAN:
+        save_lithuanian(fig, HERE / name)
 
 
 def _beyond(df):
