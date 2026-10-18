@@ -1,0 +1,16 @@
+\begin{table}[H]
+    \centering
+    \caption{Bootstrap relative width of VaR on the storm data for three definitions of the empirical quantile}
+    \begin{tabular}{|l|c|c|c|c|c|}
+        \hline
+        Capital & VaR level p & Obs. above C & interpolated, i/(n+1) & type 7 (R, numpy) & step (paper) \\
+        \hline
+        ES-50 (\$3.59bn) & 0.840 & 32 & 30\% & 27\% & 30\% \\
+        \hline
+        ES-80 (\$5.35bn) & 0.935 & 13 & 34\% & 34\% & 34\% \\
+        \hline
+        ES-85 (\$5.96bn) & 0.957 & 8 & 53\% & 42\% & 108\% \\
+        \hline
+    \end{tabular}
+    \label{tab:rob-qdef-storms}
+\end{table}

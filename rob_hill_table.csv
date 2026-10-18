@@ -1,0 +1,9 @@
+Data,k,Hill,95% interval
+Severe storms,20,2.55,"[1.43, 3.67]"
+Severe storms,40,2.29,"[1.58, 3.00]"
+Severe storms,60,2.20,"[1.65, 2.76]"
+Severe storms,100,1.92,"[1.54, 2.30]"
+"S&P 500 GARCH residuals, loss tail",50,4.24,"[3.06, 5.41]"
+"S&P 500 GARCH residuals, loss tail",100,4.26,"[3.42, 5.09]"
+"S&P 500 GARCH residuals, loss tail",200,3.91,"[3.37, 4.45]"
+"S&P 500 GARCH residuals, loss tail",400,3.17,"[2.86, 3.48]"

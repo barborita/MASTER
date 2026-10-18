@@ -226,6 +226,15 @@ TRANSLATIONS = {
     "Student-t of the GARCH fit: nu = ": "GARCH modelio Stjudento t: ν = ",
     "finite-variance boundary (2)": "baigtinės dispersijos riba (2)",
 
+    # ---- robustness.py: Hill estimates with confidence bands -----------------
+    "Tail index: Hill estimates with 95% confidence bands":
+        "Uodegos indeksas: Hill įverčiai su 95% pasikliautinosiomis juostomis",
+    "95% confidence band": "95% pasikliautinoji juosta",
+    "Hill estimate": "Hill įvertis",
+    "Number k of largest observations used": "Naudojamų didžiausių stebėjimų skaičius k",
+    "S&P 500 GARCH residuals, loss tail": "S&P 500 GARCH liekanos, nuostolių uodega",
+    "Severe storms": "Stiprios audros",
+
     # ---- S&P 500: subsamples ---------------------------------------------------
     "Precision at regulatory sample sizes (S&P 500 GARCH residuals)":
         "Tikslumas esant reguliacinėms imties apimtims (S&P 500 GARCH liekanos)",
