@@ -45,6 +45,19 @@ PART E  Paper-style view (as in Section 4 of Debrauwer et al.): for a few
                                  does the interval a practitioner computes work?
           sim_table_bias_sd_rmse.csv / .tex   bias, s.d., RMSE, coverage
 
+PART F  Student-t losses with nu in {6, 4, 3} degrees of freedom (tail index = nu;
+        3 lies below and 4, 6 above the threshold 3.64 of the Pareto theorem),
+        same design as Part B. Pareto has no body and an exact power tail; the
+        t is two-sided with an approximate power tail, like the S&P 500 GARCH
+        residuals (nu = 4 gives almost the same matched levels as the S&P data).
+        Besides the simulated true width, the asymptotic formula of the paper
+        evaluated at the TRUE t distribution is stored (theory_rel_width), and
+        the width ratios are compared with the Pareto limits for a = nu.
+          sim_student.csv, sim_student_widths.tex, sim_student_ratios.tex
+          sim_student_price   true price per nu and n (markers) + formula (dashed)
+          sim_student_ratio   ES/VaR and expectile/ES: simulation vs formula vs
+                              Pareto theorem
+
 "Beyond the data": settings where fewer than MIN_EXPECTED_OBS observations are
 expected above the capital (n * P(X > capital) < 10) are drawn with hollow
 markers and dotted lines, and shaded in the winner map - the same reliability
@@ -122,6 +135,11 @@ RUN_PAPER_STYLE = True      # Part E: raw estimates for paper-style figures (min
 PS_ALPHAS = [4.0, 2.5]      # a light tail and a storm-like tail
 PS_NS = [200, 1000] if QUICK_TEST else [200, 1000, 5000]
 PS_LEVELS = [0.90, 0.975]   # figures use the first; the table shows both
+
+RUN_STUDENT = True          # Part F: Student-t losses (is the Pareto ranking general?)
+STUDENT_NUS = [6.0, 4.0, 3.0]   # degrees of freedom = tail index (3 < 3.64 < 4 < 6)
+STUDENT_NS = [200, 1000] if QUICK_TEST else [200, 1000, 5000]
+STUDENT_LEVELS = LEVELS
 
 MIN_EXPECTED_OBS = 10       # "beyond the data" if fewer observations expected above
 TIE_REL = 0.05              # winner map: best two within 5% count as a tie
@@ -274,6 +292,83 @@ def true_param(name, capital, a):
             hi = 1 - (1 - hi) / 10
         return brentq(lambda t: true_extremile(t, a) - capital, 0.5, hi, xtol=1e-12)
     return brentq(lambda d: true_expectile(d, a) - capital, 0.5, 1 - 1e-12, xtol=1e-14)
+
+
+# ===========================================================================
+# STUDENT-t WITH nu DEGREES OF FREEDOM: TRUE VALUES (Part F)
+# Standard t (location 0, scale 1); losses are the positive values. Its tail
+# index equals nu, so nu plays the role of the Pareto a.
+# ===========================================================================
+def t_upper_partial(e, nu):
+    """E[(X - e)+] = (nu + e^2) / (nu - 1) * f(e) - e * P(X > e)."""
+    return (nu + e * e) / (nu - 1) * student_t.pdf(e, nu) - e * student_t.sf(e, nu)
+
+
+def t_true_es(tau, nu):
+    q = student_t.ppf(tau, nu)
+    return student_t.pdf(q, nu) / (1 - tau) * (nu + q ** 2) / (nu - 1)
+
+
+def t_true_extremile(tau, nu):
+    """E[max of r draws] = int_0^1 Q(v^(1/r)) dv  (substitution v = u^r)."""
+    r = np.log(0.5) / np.log(tau)
+    return quad(lambda v: student_t.ppf(v ** (1 / r), nu), 0, 1, limit=500)[0]
+
+
+def t_true_expectile(delta, nu):
+    """Root of delta E[(X-e)+] = (1-delta) E[(e-X)+], with E[(e-X)+] = e + E[(X-e)+]
+    because the mean is 0."""
+    g = lambda e: delta * t_upper_partial(e, nu) - (1 - delta) * (e + t_upper_partial(e, nu))
+    hi = 10.0
+    while g(hi) > 0:
+        hi *= 10
+    return brentq(g, 0.0, hi, xtol=1e-12)
+
+
+def t_true_param(name, capital, nu):
+    """Each measure's TRUE parameter giving the target capital (Student-t)."""
+    if name == "VaR":
+        return student_t.cdf(capital, nu)
+    if name == "ES":
+        return brentq(lambda t: t_true_es(t, nu) - capital, 0.01, 1 - 1e-12, xtol=1e-14)
+    if name == "Extremile":
+        hi = 0.99999
+        while t_true_extremile(hi, nu) < capital:
+            hi = 1 - (1 - hi) / 10
+        return brentq(lambda t: t_true_extremile(t, nu) - capital, 0.5, hi, xtol=1e-12)
+    return brentq(lambda d: t_true_expectile(d, nu) - capital, 0.5, 1 - 1e-12, xtol=1e-14)
+
+
+def t_asymptotic_sd(name, param, nu):
+    """Asymptotic s.d. of sqrt(n) (estimate - truth) at the TRUE Student-t
+    distribution: what the paper's formulas give with the exact F instead of
+    the sample. Compared with the simulation in Part F."""
+    pdf = lambda x: student_t.pdf(x, nu)
+    if name == "VaR":                                          # Corollary 3.12
+        q = student_t.ppf(param, nu)
+        return np.sqrt(param * (1 - param)) / pdf(q)
+    if name == "ES":                                           # eq. (18), ES weight
+        q = student_t.ppf(param, nu)
+        m = t_true_es(param, nu) - q                           # E[X - q | X > q]
+        m2 = quad(lambda x: (x - q) ** 2 * pdf(x), q, np.inf, limit=200)[0] / (1 - param)
+        return np.sqrt((m2 - m * m + param * m * m) / (1 - param))
+    if name == "Expectile":                                    # Corollary 3.14
+        e = t_true_expectile(param, nu)
+        F = student_t.cdf(e, nu)
+        up = quad(lambda x: (x - e) ** 2 * pdf(x), e, np.inf, limit=200)[0]
+        low = nu / (nu - 2) + e * e - up                       # E(X-e)^2 = Var X + e^2
+        denom = param * (1 - F) + (1 - param) * F
+        return np.sqrt(param ** 2 * up + (1 - param) ** 2 * low) / denom
+    # extremile: L-statistic variance (Theorem 3.1) at the true F,
+    # 2 * int_{x<y} J(F(x)) J(F(y)) F(x) (1 - F(y)) dx dy, on the grid x = sinh(s)
+    from scipy.integrate import cumulative_trapezoid, trapezoid
+    r = np.log(0.5) / np.log(param)
+    s = np.linspace(-12, 16, 400_001)
+    x = np.sinh(s)
+    F, S = student_t.cdf(x, nu), student_t.sf(x, nu)
+    w = r * F ** (r - 1) * np.cosh(s)                          # J(F(x)) dx/ds
+    inner = cumulative_trapezoid(w * F, s, initial=0)
+    return np.sqrt(2 * trapezoid(w * S * inner, s))
 
 
 # ===========================================================================
@@ -558,6 +653,135 @@ def part_e():
     done = _numeric_raw(done)
     paper_style_table(done)
     return done
+
+
+# ===========================================================================
+# PART F - STUDENT-t LOSSES: DO THE PARETO RESULTS GENERALISE?
+# Same design as Part B, but losses ~ Student-t(nu). Unlike Pareto, the t has a
+# body and a left tail, and its tail is only approximately a power law, so this
+# checks whether the ranking found for Pareto (and predicted by the asymptotic
+# theory) also holds for a distribution like the S&P 500 GARCH residuals.
+# ===========================================================================
+def student_one(setting):
+    nu, n, lev = setting
+    rng = np.random.default_rng([int(nu * 10), n, int(lev * 1000), 7])
+    capital = t_true_es(lev, nu)
+    params = {m: t_true_param(m, capital, nu) for m in MEASURES_ORDER}
+    est = {m: np.empty(R) for m in MEASURES_ORDER}
+    se = {m: np.empty(R) for m in MEASURES_ORDER}
+    chunk = max(1, 1_000_000 // n)
+    for start in range(0, R, chunk):
+        m_ = min(chunk, R - start)
+        xs_all = np.sort(student_t.rvs(nu, size=(m_, n), random_state=rng), axis=1)
+        for j, xs in enumerate(xs_all):
+            for m in MEASURES_ORDER:
+                est[m][start + j], se[m][start + j] = estimate_and_se(m, xs, params[m])
+    rows = []
+    for m in MEASURES_ORDER:
+        e, s = est[m], se[m]
+        lo, hi = np.percentile(e, [2.5, 97.5])
+        asd = t_asymptotic_sd(m, params[m], nu)
+        rows.append(dict(nu=nu, n=n, level=lev, capital=capital, measure=m,
+                         param=params[m],
+                         true_rel_width=(hi - lo) / capital,
+                         theory_rel_width=2 * Z * asd / np.sqrt(n) / capital,
+                         bias=e.mean() / capital - 1,
+                         formula_coverage=np.mean(np.abs(e - capital) <= Z * s),
+                         obs_above=n * student_t.sf(capital, nu)))
+    return rows
+
+
+def pareto_limit_ratios(a):
+    """Asymptotic s.d. ratios at matched capital for a Pareto(a) tail, deep in
+    the tail (the theorem): ES/VaR and expectile/ES."""
+    g = 2 * (a - 1) / (a - 2) * ((a - 1) / a) ** a
+    return np.sqrt(g), (a / (a - 1)) ** (a / 2)
+
+
+def part_f():
+    path = HERE / "sim_student.csv"
+    done = pd.read_csv(path) if path.exists() else pd.DataFrame()
+    todo = [(nu, n, lev) for n in STUDENT_NS for nu in STUDENT_NUS for lev in STUDENT_LEVELS
+            if done.empty or done[(done.nu == nu) & (done.n == n) & (done.level == lev)].empty]
+    banner(f"PART F - STUDENT-t: {len(todo)} settings to run, R = {R}, {WORKERS} workers")
+    if todo:
+        with ProcessPoolExecutor(WORKERS) as ex:
+            for k, rows in enumerate(ex.map(student_one, todo), 1):
+                done = pd.concat([done, pd.DataFrame(rows)], ignore_index=True)
+                done.to_csv(path, index=False)
+                print(f"  [{k}/{len(todo)}] nu = {todo[k - 1][0]:g}, n = {todo[k - 1][1]}, "
+                      f"ES-{todo[k - 1][2] * 100:g} done")
+    student_tables(done)
+    return done
+
+
+def student_tables(res):
+    """Printed summary + two LaTeX tables in the VU template style."""
+    res = res.copy()
+    res["measure"] = pd.Categorical(res.measure, MEASURES_ORDER, ordered=True)
+    banner("PART F - true relative width at matched capital, Student-t "
+           "(theory = asymptotic formula at the true distribution)")
+    for (nu, n), s in res.groupby(["nu", "n"]):
+        w = s.pivot(index="level", columns="measure", values="true_rel_width")
+        th = s.pivot(index="level", columns="measure", values="theory_rel_width")
+        print(f"\nnu = {nu:g}, n = {int(n)}:   simulated (theory)")
+        for lev in w.index:
+            cells = "  ".join(f"{m[:4]} {w.loc[lev, m]:5.1%} ({th.loc[lev, m]:5.1%})"
+                              for m in MEASURES_ORDER)
+            print(f"  ES-{lev * 100:<5g} {cells}")
+
+    def table(lines, caption, label, header, colspec):
+        out = [r"\begin{table}[H]", r"    \centering", f"    \\caption{{{caption}}}",
+               f"    \\begin{{tabular}}{{{colspec}}}", r"        \hline",
+               "        " + header + r" \\", r"        \hline"]
+        out += ["        " + l + r" \\" + "\n        \\hline" for l in lines]
+        out += [r"    \end{tabular}", f"    \\label{{{label}}}", r"\end{table}"]
+        return "\n".join(out) + "\n"
+
+    # table 1: true widths, best measure in bold
+    lines = []
+    for nu in sorted(res.nu.unique(), reverse=True):
+        for n in [n for n in sorted(res.n.unique()) if n >= 1000]:
+            for lev in [l for l in (0.90, 0.975, 0.99) if l in set(res.level)]:
+                s = res[(res.nu == nu) & (res.n == n) & (res.level == lev)].set_index("measure")
+                w = [s.loc[m, "true_rel_width"] for m in MEASURES_ORDER]
+                best = int(np.argmin(w))
+                cells = [(rf"\textbf{{{v:.1%}}}" if i == best else f"{v:.1%}").replace("%", r"\%")
+                         for i, v in enumerate(w)]
+                lines.append(f"{nu:g} & {n} & ES-{lev * 100:g} & " + " & ".join(cells))
+    (HERE / "sim_student_widths.tex").write_text(table(
+        lines, "True relative width of the 95\\% interval at equal capital, Student-$t$ "
+               "losses; the most precise measure in bold",
+        "tab:sim-student", r"$\nu$ & $n$ & Capital & VaR & ES & Extremile & Expectile",
+        "|c|c|c|c|c|c|c|"))
+
+    # table 2: ratios - simulation vs asymptotic formula vs Pareto theorem
+    lines, rows = [], []
+    n_max = int(res.n.max())
+    for nu in sorted(res.nu.unique()):
+        lim_es, lim_ex = pareto_limit_ratios(nu)
+        for lev in [l for l in (0.90, 0.975, 0.99) if l in set(res.level)]:
+            s = res[(res.nu == nu) & (res.n == n_max) & (res.level == lev)].set_index("measure")
+            r_sim = (s.loc["ES", "true_rel_width"] / s.loc["VaR", "true_rel_width"],
+                     s.loc["Expectile", "true_rel_width"] / s.loc["ES", "true_rel_width"])
+            r_th = (s.loc["ES", "theory_rel_width"] / s.loc["VaR", "theory_rel_width"],
+                    s.loc["Expectile", "theory_rel_width"] / s.loc["ES", "theory_rel_width"])
+            rows.append((nu, lev, *r_sim, *r_th, lim_es, lim_ex))
+            lines.append(f"{nu:g} & ES-{lev * 100:g} & {r_sim[0]:.2f} & {r_th[0]:.2f} & "
+                         f"{lim_es:.2f} & {r_sim[1]:.2f} & {r_th[1]:.2f} & {lim_ex:.2f}")
+    (HERE / "sim_student_ratios.tex").write_text(table(
+        lines, f"Width ratios at equal capital, Student-$t$, $n={n_max}$: simulation, "
+               "asymptotic formula at the true distribution, and the Pareto limit with "
+               "$a=\\nu$ (ES/VaR $<1$: ES more precise)",
+        "tab:sim-student-ratio",
+        r"$\nu$ & Capital & \multicolumn{3}{c|}{ES / VaR} & \multicolumn{3}{c|}{Expectile / ES}"
+        r" \\ \cline{3-8}" "\n        " r" & & sim. & formula & Pareto & sim. & formula & Pareto",
+        "|c|c|c|c|c|c|c|c|"))
+    print(f"\nwidth ratios, n = {n_max}: simulated / asymptotic formula / Pareto limit (a = nu)")
+    for nu, lev, s1, s2, t1, t2, l1, l2 in rows:
+        print(f"  nu = {nu:g}, ES-{lev * 100:g}:  ES/VaR {s1:.2f} / {t1:.2f} / {l1:.2f}   "
+              f"Expectile/ES {s2:.2f} / {t2:.2f} / {l2:.2f}")
+    print("saved sim_student_widths.tex and sim_student_ratios.tex")
 
 
 def _numeric_raw(raw):
@@ -960,6 +1184,99 @@ def figure_densities(raw, lev=None, kind="true"):
     save(fig, fname)
 
 
+def figure_student_price(st):
+    """Part F: true statistical price for Student-t, one row per n, one column per nu.
+    Markers = simulation, thin dashed line = asymptotic formula at the true F."""
+    nus = sorted(st.nu.unique(), reverse=True)
+    ns = sorted(st.n.unique())
+    fig, axes = plt.subplots(len(ns), len(nus), figsize=(4.2 * len(nus), 3.4 * len(ns) + 0.8),
+                             sharey="row", squeeze=False)
+    for i, n in enumerate(ns):
+        for j, nu in enumerate(nus):
+            ax = axes[i, j]
+            s = st[(st.n == n) & (st.nu == nu)]
+            levs = sorted(s.level.unique())
+            for m in MEASURES_ORDER:
+                sm = s[s.measure == m].sort_values("level")
+                x = range(len(sm))
+                ax.plot(x, sm.theory_rel_width, color=LOOK[m]["color"], lw=1.0, ls="--",
+                        zorder=1)
+                _plot_split(ax, x, sm.true_rel_width,
+                            (sm.obs_above < MIN_EXPECTED_OBS).to_numpy(), LOOK[m])
+            ax.set_title(f"$\\nu$ = {nu:g}, n = {n}", loc="left", fontweight="bold")
+            ax.set_xticks(range(len(levs)))
+            ax.set_xticklabels([f"ES-{l * 100:g}" for l in levs], fontsize=8.5)
+            ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+            ax.tick_params(labelleft=True)
+            if i == len(ns) - 1:
+                ax.set_xlabel("Capital level (true ES at this level)")
+            if j == 0:
+                ax.set_ylabel("True relative width (95%)")
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=LOOK[m]["color"], marker=LOOK[m]["marker"], lw=2.4)
+               for m in MEASURES_ORDER]
+    handles += [Line2D([], [], color=VU_DARK_GREY, lw=1.0, ls="--"),
+                Line2D([], [], color=VU_DARK_GREY, ls=":", marker="o", mfc="white",
+                       mec=VU_DARK_GREY)]
+    labels = MEASURES_ORDER + ["asymptotic formula at the true distribution",
+                               f"< {MIN_EXPECTED_OBS} observations expected above the capital"]
+    fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=9.5, frameon=False,
+               bbox_to_anchor=(0.5, -0.06))
+    if SHOW_TITLES:
+        fig.suptitle("Student-t: true statistical price at matched capital",
+                     color=VU_BURGUNDY, fontweight="bold")
+    fig.tight_layout()
+    save(fig, "sim_student_price")
+
+
+def figure_student_ratio(st):
+    """Part F: does the Pareto theorem predict the Student-t ranking?
+    Width ratios ES/VaR and expectile/ES against the capital level (largest n):
+    markers = simulation, dotted = asymptotic formula, dashed = Pareto limit, a = nu."""
+    n = int(st.n.max())
+    s = st[st.n == n]
+    colours = {3.0: VU_PINK, 4.0: VU_BURGUNDY, 6.0: VU_DARK_GREY}
+    markers = {3.0: "s", 4.0: "o", 6.0: "D"}
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4))
+    panels = (("ES", "VaR", "ES width / VaR width", 0),
+              ("Expectile", "ES", "Expectile width / ES width", 1))
+    for ax, (num, den, ttl, k) in zip(axes, panels):
+        for nu in sorted(s.nu.unique()):
+            c, mk = colours.get(nu, VU_MID_GREY), markers.get(nu, "o")
+            sn = s[s.nu == nu]
+            a_ = sn[sn.measure == num].sort_values("level")
+            b_ = sn[sn.measure == den].sort_values("level")
+            levs = a_.level.to_numpy()
+            x = np.arange(len(levs))
+            ax.plot(x, a_.true_rel_width.to_numpy() / b_.true_rel_width.to_numpy(),
+                    color=c, marker=mk, lw=2.2, label=f"$\\nu$ = {nu:g}")
+            ax.plot(x, a_.theory_rel_width.to_numpy() / b_.theory_rel_width.to_numpy(),
+                    color=c, lw=1.2, ls=":")
+            ax.axhline(pareto_limit_ratios(nu)[k], color=c, lw=1.0, ls="--")
+        ax.axhline(1, color=VU_LIGHT_GREY, lw=2.5, zorder=0)
+        ax.set_xticks(x)
+        ax.set_xticklabels([f"ES-{l * 100:g}" for l in levs])
+        ax.set_title(ttl, loc="left", fontweight="bold")
+        ax.set_xlabel("Capital level (true ES at this level)")
+        ax.set_ylabel("Ratio of true relative widths")
+        note = ("above 1: VaR more precise\nbelow 1: ES more precise" if k == 0
+                else "above 1: expectile less precise than ES")
+        ax.set_title(note, loc="right", fontsize=8.5, color=VU_DARK_GREY)
+    from matplotlib.lines import Line2D
+    h, l = axes[0].get_legend_handles_labels()
+    h += [Line2D([], [], color=VU_DARK_GREY, lw=1.2, ls=":"),
+          Line2D([], [], color=VU_DARK_GREY, lw=1.0, ls="--")]
+    l += ["dotted: asymptotic formula at the true distribution",
+          "dashed: Pareto theorem with a = nu (deep-tail limit)"]
+    fig.legend(h, l, loc="lower center", ncol=5, fontsize=9, frameon=False,
+               bbox_to_anchor=(0.5, -0.08))
+    if SHOW_TITLES:
+        fig.suptitle(f"Does the Pareto theorem hold for Student-t? (n = {n}, markers = simulation)",
+                     color=VU_BURGUNDY, fontweight="bold")
+    fig.tight_layout()
+    save(fig, "sim_student_ratio")
+
+
 def load(name):
     path = HERE / name
     return pd.read_csv(path) if path.exists() else None
@@ -973,6 +1290,9 @@ if __name__ == "__main__":
         grid, vb = load("sim_grid.csv"), load("sim_var_bandwidth.csv")
         raw = load("sim_raw_estimates.csv")
         raw = _numeric_raw(raw) if raw is not None else None
+        student = load("sim_student.csv")
+        if student is not None:
+            student_tables(student)
         if grid is None:
             raise SystemExit("sim_grid.csv not found - run with PLOT_ONLY = False first")
         if vb is not None:
@@ -987,6 +1307,7 @@ if __name__ == "__main__":
         vb = part_d() if RUN_VAR_BANDWIDTH else load("sim_var_bandwidth.csv")
         raw = part_e() if RUN_PAPER_STYLE else load("sim_raw_estimates.csv")
         raw = _numeric_raw(raw) if raw is not None else None
+        student = part_f() if RUN_STUDENT else load("sim_student.csv")
 
     vu_style()
     banner("FIGURES")
@@ -1001,6 +1322,9 @@ if __name__ == "__main__":
         figure_densities(raw, kind="true")       # does the theorem hold?
         if SHOW_PLUGIN_DENSITIES:
             figure_densities(raw, kind="plugin") # does the practical interval work?
+    if student is not None:
+        figure_student_price(student)            # Part F: Student-t
+        figure_student_ratio(student)
     banner("DONE - all figures saved as PDF and PNG in " + str(HERE))
     if SHOW_FIGURE_WINDOWS:
         plt.show()

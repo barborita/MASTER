@@ -1,0 +1,29 @@
+\begin{table}[H]
+    \centering
+    \caption{Width ratios at equal capital, Student-$t$, $n=5000$: simulation, asymptotic formula at the true distribution, and the Pareto limit with $a=\nu$ (ES/VaR $<1$: ES more precise)}
+    \begin{tabular}{|c|c|c|c|c|c|c|c|}
+        \hline
+        $\nu$ & Capital & \multicolumn{3}{c|}{ES / VaR} & \multicolumn{3}{c|}{Expectile / ES} \\ \cline{3-8}
+         & & sim. & formula & Pareto & sim. & formula & Pareto \\
+        \hline
+        3 & ES-90 & 1.01 & 1.08 & 1.09 & 1.73 & 1.66 & 1.84 \\
+        \hline
+        3 & ES-97.5 & 1.02 & 1.08 & 1.09 & 1.85 & 1.76 & 1.84 \\
+        \hline
+        3 & ES-99 & 1.01 & 1.09 & 1.09 & 1.90 & 1.79 & 1.84 \\
+        \hline
+        4 & ES-90 & 0.99 & 0.96 & 0.97 & 1.59 & 1.52 & 1.78 \\
+        \hline
+        4 & ES-97.5 & 0.98 & 0.97 & 0.97 & 1.61 & 1.64 & 1.78 \\
+        \hline
+        4 & ES-99 & 0.93 & 0.97 & 0.97 & 1.78 & 1.69 & 1.78 \\
+        \hline
+        6 & ES-90 & 0.88 & 0.90 & 0.92 & 1.39 & 1.39 & 1.73 \\
+        \hline
+        6 & ES-97.5 & 0.91 & 0.91 & 0.92 & 1.48 & 1.52 & 1.73 \\
+        \hline
+        6 & ES-99 & 0.88 & 0.91 & 0.92 & 1.63 & 1.58 & 1.73 \\
+        \hline
+    \end{tabular}
+    \label{tab:sim-student-ratio}
+\end{table}

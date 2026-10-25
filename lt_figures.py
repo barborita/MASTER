@@ -235,6 +235,25 @@ TRANSLATIONS = {
     "S&P 500 GARCH residuals, loss tail": "S&P 500 GARCH liekanos, nuostolių uodega",
     "Severe storms": "Stiprios audros",
 
+    # ---- simulation.py, Part F: Student-t -------------------------------------
+    "Student-t: true statistical price at matched capital":
+        "Stjudento t: tikroji statistinė kaina esant vienodam kapitalui",
+    "dotted: asymptotic formula at the true distribution":
+        "taškinė: asimptotinė formulė, apskaičiuota tikrajam skirstiniui",
+    "asymptotic formula at the true distribution":
+        "asimptotinė formulė, apskaičiuota tikrajam skirstiniui",
+    "dashed: Pareto theorem with a = nu (deep-tail limit)":
+        "brūkšninė: Pareto teorema, kai a = ν (riba giliai uodegoje)",
+    "ES width / VaR width": "ES plotis / VaR plotis",
+    "Expectile width / ES width": "Ekspektilio plotis / ES plotis",
+    "Ratio of true relative widths": "Tikrųjų santykinių pločių santykis",
+    "above 1: VaR more precise\nbelow 1: ES more precise":
+        "virš 1: tikslesnė VaR\nžemiau 1: tikslesnė ES",
+    "above 1: expectile less precise than ES": "virš 1: ekspektilis mažiau tikslus nei ES",
+    "Does the Pareto theorem hold for Student-t? (n = ":
+        "Ar Pareto teorema galioja Stjudento t skirstiniui? (n = ",
+    ", markers = simulation)": ", žymekliai – modeliavimas)",
+
     # ---- S&P 500: subsamples ---------------------------------------------------
     "Precision at regulatory sample sizes (S&P 500 GARCH residuals)":
         "Tikslumas esant reguliacinėms imties apimtims (S&P 500 GARCH liekanos)",
