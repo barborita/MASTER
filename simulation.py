@@ -77,6 +77,7 @@ Outputs (in this script's folder):
   sim_dz_table1.csv, sim_grid.csv, sim_bootstrap.csv, sim_var_bandwidth.csv
   sim_price_n{200,1000,5000}   true statistical price, one panel per a
   sim_winner_map               most precise measure per setting (ties within 5%)
+  sim_winner_map_student       the same for Student-t (Part F)
   sim_coverage                 coverage of the paper's intervals
   sim_var_coverage             Part D: VaR coverage for three density choices
   sim_boxplots, sim_densities  Part E: paper-style figures
@@ -941,21 +942,26 @@ def figure_price(res, n):
     save(fig, f"sim_price_n{n}")
 
 
-def figure_winner_map(res):
+def figure_winner_map(res, key="alpha", sym="a", fname="sim_winner_map"):
+    """Most precise measure per tail index and level. key/sym: 'alpha'/'a' for Pareto,
+    'nu'/'ν' for Student-t (Part F); the expected number of observations above the
+    capital comes from the obs_above column for Student-t."""
     ns = sorted(res.n.unique())
     fig, axes = plt.subplots(1, len(ns), figsize=(4.6 * len(ns), 4.6), sharey=True)
     axes = np.atleast_1d(axes)
     short = {"VaR": "VaR", "ES": "ES", "Extremile": "Extr.", "Expectile": "Expt."}
     for ax, n in zip(axes, ns):
         sub = res[res.n == n]
-        alphas = sorted(sub.alpha.unique(), reverse=True)
+        alphas = sorted(sub[key].unique(), reverse=True)
         levs = sorted(sub.level.unique())
         for i, a in enumerate(alphas):
             for j, l in enumerate(levs):
-                cell = sub[(sub.alpha == a) & (sub.level == l)].sort_values("true_rel_width")
+                cell = sub[(sub[key] == a) & (sub.level == l)].sort_values("true_rel_width")
                 best, runner = cell.iloc[0], cell.iloc[1]
                 tie = (runner.true_rel_width - best.true_rel_width) / best.true_rel_width < TIE_REL
-                beyond = expected_obs_above(a, n, l) < MIN_EXPECTED_OBS
+                exp_obs = (expected_obs_above(a, n, l) if key == "alpha"
+                           else cell.obs_above.iloc[0])
+                beyond = exp_obs < MIN_EXPECTED_OBS
                 face = "#EFEFEF" if tie else LOOK[best.measure]["color"]
                 ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, facecolor=face,
                              edgecolor="white", lw=1.5,
@@ -973,7 +979,7 @@ def figure_winner_map(res):
         ax.set_xticks(range(len(levs)))
         ax.set_xticklabels([f"ES-{l * 100:g}" for l in levs])
         ax.set_yticks(range(len(alphas)))
-        ax.set_yticklabels([f"a = {a:g}" for a in alphas])
+        ax.set_yticklabels([f"{sym} = {a:g}" for a in alphas])
         ax.tick_params(labelleft=True)
         ax.grid(False)
         ax.set_title(f"n = {n}", loc="left", fontweight="bold")
@@ -988,7 +994,7 @@ def figure_winner_map(res):
         fig.suptitle("Which risk measure pins down the capital most precisely?",
                      color=VU_BURGUNDY, fontweight="bold")
     fig.tight_layout()
-    save(fig, "sim_winner_map")
+    save(fig, fname)
 
 
 def figure_coverage(res, lev=0.90, vb=None):
@@ -1325,6 +1331,7 @@ if __name__ == "__main__":
     if student is not None:
         figure_student_price(student)            # Part F: Student-t
         figure_student_ratio(student)
+        figure_winner_map(student, key="nu", sym="ν", fname="sim_winner_map_student")
     banner("DONE - all figures saved as PDF and PNG in " + str(HERE))
     if SHOW_FIGURE_WINDOWS:
         plt.show()
