@@ -1,0 +1,126 @@
+
+==============================================================================
+PART 1 - DATA: S&P 500 daily losses in % (positive = the index fell)
+==============================================================================
+                            Statistic                    Value
+                Trading days (losses)                     6725
+                               Period 2000-01-04 to 2026-09-30
+                             Mean (%)                   -0.025
+               Standard deviation (%)                    1.212
+                             Skewness                     0.35
+                      Excess kurtosis                     10.7
+                     Largest loss (%)        12.8 (2020-03-16)
+                     Largest gain (%)        11.0 (2008-10-13)
+Days beyond 4 s.d. (normal: expected)                 44 (0.4)
+saved fin_overview.pdf and .png
+saved graphs_lt/fin_overview_lt.pdf and .png (Lithuanian)
+
+==============================================================================
+PART 2 - AR(1)-GARCH(1,1) with Student-t innovations
+==============================================================================
+                Parameter Estimate Std. error t-statistic
+             c (constant)  -0.0836     0.0092        -9.1
+              phi (AR(1))  -0.0538     0.0117        -4.6
+                    omega   0.0154     0.0031         4.9
+             alpha (ARCH)   0.1218     0.0107        11.4
+             beta (GARCH)   0.8734     0.0102        85.4
+nu (t degrees of freedom)   6.1965     0.4755        13.0
+persistence alpha + beta = 0.9951 (half-life of a volatility shock: 142 days)
+log-likelihood -9059.5, AIC 18131.1, BIC 18172.0
+saved sp500_garch_residuals.csv (loss, sigma, standardised residual z)
+
+==============================================================================
+PART 3 - DIAGNOSTICS: is Z approximately i.i.d.?
+==============================================================================
+Ljung-Box test (H0: no autocorrelation up to the lag)
+              Series  Q(10) p-value (10)  Q(20) p-value (20)
+              loss L   97.1        0.000  162.1        0.000
+    loss squared L^2 6143.0        0.000 8658.6        0.000
+          residual Z   14.8        0.139   27.3        0.128
+residual squared Z^2   13.9        0.177   25.2        0.195
+
+Engle's ARCH-LM test (H0: no conditional heteroskedasticity)
+    Series ARCH-LM(10) p-value
+    loss L      1800.0   0.000
+residual Z        12.9   0.229
+
+Jarque-Bera: loss 32088 (p = 0), Z 1530 (p = 0)  -> non-normal, as expected
+
+Hill tail index of the loss tail of Z: k = 50: 4.24, k = 100: 4.26, k = 200: 3.91, k = 300: 3.50, k = 500: 3.00
+for comparison: Student-t fitted in the GARCH, nu = 6.20 (tail index = nu)
+saved fin_hill.pdf and .png
+saved graphs_lt/fin_hill_lt.pdf and .png (Lithuanian)
+saved fin_garch_diagnostics.pdf and .png
+saved graphs_lt/fin_garch_diagnostics_lt.pdf and .png (Lithuanian)
+
+==============================================================================
+PART 4 - MATCHED CAPITAL ON THE RESIDUALS (n = 6724), B = 5000 bootstrap resamples
+==============================================================================
+MAIN: asymptotic-formula relative width at matched capital (VaR: Hall-Sheather; capital in units of sigma_t):
+measure capital    VaR     ES Extremile Expectile
+level                                            
+0.800     1.517  0.069  0.069     0.071     0.084
+0.900     2.001  0.088  0.073     0.078     0.098
+0.950     2.479  0.095  0.088     0.094     0.129
+0.975     2.966  0.162  0.112     0.117     0.177
+0.990     3.680  0.221  0.160     0.157     0.213
+
+CHECK: bootstrap relative width:
+measure    VaR     ES Extremile Expectile
+level                                    
+0.800    0.076  0.069     0.071     0.084
+0.900    0.090  0.073     0.078     0.098
+0.950    0.090  0.089     0.095     0.127
+0.975    0.146  0.112     0.116     0.171
+0.990    0.176  0.159     0.158     0.216
+
+formula / bootstrap width (VaR: Hall-Sheather):
+measure   VaR    ES Extremile Expectile
+level                                  
+0.800    0.91  1.00      1.00      1.01
+0.900    0.98  1.00      1.00      0.99
+0.950    1.06  0.99      0.99      1.02
+0.975    1.11  1.00      1.00      1.04
+0.990    1.25  1.01      1.00      0.99
+over all 39 levels, formula / bootstrap: VaR 0.87-1.25, ES 0.98-1.01, Extremile 0.99-1.01, Expectile 0.97-1.04
+
+VaR formula with the paper's density rule / bootstrap: ES-80: 0.89, ES-90: 0.60, ES-95: 0.39, ES-97.5: 0.15, ES-99: 0.08
+saved fin_sweep_bootstrap.pdf and .png
+saved graphs_lt/fin_sweep_bootstrap_lt.pdf and .png (Lithuanian)
+
+==============================================================================
+PART 5 - BASEL PAIR: VaR-99 (Basel II) vs ES-97.5 (FRTB)
+==============================================================================
+Measure Value (units of sigma) Rel. width (formula) Rel. width (bootstrap) Observations in the tail
+ VaR-99                  2.819                13.6%                   9.3%                       67
+ES-97.5                  2.966                11.2%                  11.0%                      168
+ES-97.5 / VaR-99 = 1.052  (the Basel committee chose ES-97.5 to be close to VaR-99)
+matched capital: ES at tau = 0.9694 equals VaR-99
+
+==============================================================================
+PART 6 - SUBSAMPLES OF SIZE [250, 1000] (2000 each), reference = full sample
+==============================================================================
+
+n = 250: relative width of the estimates (coverage of the 95% interval)
+measure         VaR         ES  Extremile  Expectile
+level                                               
+0.900     42% (98%)  37% (92%)  40% (89%)  52% (88%)
+0.950     52% (98%)  46% (89%)  46% (84%)  66% (81%)
+0.975     86% (89%)  57% (82%)  56% (75%)  79% (72%)
+0.990    122% (74%)  82% (58%)  71% (55%)  96% (58%)
+expected observations above the capital: ES-90: 9.3, ES-95: 4.3, ES-97.5: 2.0, ES-99: 0.9
+
+n = 1000: relative width of the estimates (coverage of the 95% interval)
+measure        VaR         ES  Extremile  Expectile
+level                                              
+0.900    19% (97%)  17% (97%)  18% (96%)  23% (95%)
+0.950    23% (98%)  21% (95%)  22% (93%)  30% (92%)
+0.975    36% (99%)  26% (92%)  27% (90%)  39% (88%)
+0.990    47% (97%)  37% (88%)  36% (84%)  49% (85%)
+expected observations above the capital: ES-90: 37.0, ES-95: 17.3, ES-97.5: 7.9, ES-99: 3.7
+saved fin_subsamples.pdf and .png
+saved graphs_lt/fin_subsamples_lt.pdf and .png (Lithuanian)
+
+==============================================================================
+DONE - figures and tables saved in /home/claude/run2
+==============================================================================

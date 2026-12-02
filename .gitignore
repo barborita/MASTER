@@ -1,3 +1,10 @@
 .DS_Store
 ~$*
 __pycache__/
+
+# kept on this computer only, not published
+literature/
+overleaf/
+*.docx
+*.xlsx
+*.zip

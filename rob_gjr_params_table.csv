@@ -1,3 +1,0 @@
-Model,ARCH effect of a loss,ARCH effect of a gain,beta,nu,BIC,Sign-bias t
-"GARCH(1,1)",0.122,0.122,0.873,6.20,18172,6.11
-"GJR-GARCH(1,1)",0.197,-0.000,0.884,6.92,17948,3.92

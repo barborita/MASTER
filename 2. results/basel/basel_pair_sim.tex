@@ -1,0 +1,82 @@
+\begin{table}[H]
+    \centering
+    \caption{Basel pair with known truth: true relative width of VaR-99, ES-97.5 and of ES at the capital of VaR-99, with the formula and bootstrap widths and their coverage}
+    \begin{tabular}{|l|c|c|c|c|c|}
+        \hline
+        Data & Measure & Level & True width & Formula (coverage) & Bootstrap (coverage) \\
+        \hline
+        Student-t, nu = 3, n = 1000 & VaR-99 & 0.99 & 49.3\% & 74.3\% (98\%) & 48.9\% (94\%) \\
+        \hline
+        Student-t, nu = 3, n = 1000 & ES-97.5 & 0.975 & 55.8\% & 47.1\% (86\%) & 44.8\% (88\%) \\
+        \hline
+        Student-t, nu = 3, n = 1000 & ES, equal capital & 0.9669 & 49.9\% & 42.7\% (88\%) & 40.8\% (92\%) \\
+        \hline
+        Student-t, nu = 3, n = 6724 & VaR-99 & 0.99 & 17.7\% & 19.3\% (96\%) & 17.5\% (94\%) \\
+        \hline
+        Student-t, nu = 3, n = 6724 & ES-97.5 & 0.975 & 20.6\% & 20.1\% (92\%) & 19.5\% (94\%) \\
+        \hline
+        Student-t, nu = 3, n = 6724 & ES, equal capital & 0.9669 & 18.0\% & 17.9\% (93\%) & 17.5\% (94\%) \\
+        \hline
+        Student-t, nu = 4, n = 1000 & VaR-99 & 0.99 & 39.6\% & 57.6\% (98\%) & 41.9\% (96\%) \\
+        \hline
+        Student-t, nu = 4, n = 1000 & ES-97.5 & 0.975 & 39.1\% & 36.0\% (88\%) & 35.7\% (86\%) \\
+        \hline
+        Student-t, nu = 4, n = 1000 & ES, equal capital & 0.9693 & 37.1\% & 34.1\% (90\%) & 33.9\% (89\%) \\
+        \hline
+        Student-t, nu = 4, n = 6724 & VaR-99 & 0.99 & 14.5\% & 15.7\% (96\%) & 14.4\% (96\%) \\
+        \hline
+        Student-t, nu = 4, n = 6724 & ES-97.5 & 0.975 & 14.8\% & 15.0\% (94\%) & 14.6\% (93\%) \\
+        \hline
+        Student-t, nu = 4, n = 6724 & ES, equal capital & 0.9693 & 13.4\% & 13.9\% (94\%) & 13.5\% (94\%) \\
+        \hline
+        Student-t, nu = 6, n = 1000 & VaR-99 & 0.99 & 31.5\% & 44.6\% (97\%) & 32.4\% (95\%) \\
+        \hline
+        Student-t, nu = 6, n = 1000 & ES-97.5 & 0.975 & 28.9\% & 27.7\% (91\%) & 27.6\% (91\%) \\
+        \hline
+        Student-t, nu = 6, n = 1000 & ES, equal capital & 0.9712 & 27.6\% & 27.0\% (92\%) & 26.8\% (94\%) \\
+        \hline
+        Student-t, nu = 6, n = 6724 & VaR-99 & 0.99 & 11.9\% & 12.7\% (96\%) & 11.8\% (94\%) \\
+        \hline
+        Student-t, nu = 6, n = 6724 & ES-97.5 & 0.975 & 11.5\% & 11.2\% (94\%) & 11.0\% (92\%) \\
+        \hline
+        Student-t, nu = 6, n = 6724 & ES, equal capital & 0.9712 & 10.8\% & 10.6\% (94\%) & 10.4\% (92\%) \\
+        \hline
+        Pareto, a = 4, n = 1000 & VaR-99 & 0.99 & 32.3\% & 48.5\% (98\%) & 35.3\% (96\%) \\
+        \hline
+        Pareto, a = 4, n = 1000 & ES-97.5 & 0.975 & 33.6\% & 30.6\% (89\%) & 31.6\% (93\%) \\
+        \hline
+        Pareto, a = 4, n = 1000 & ES, equal capital & 0.9684 & 30.5\% & 27.9\% (90\%) & 28.8\% (94\%) \\
+        \hline
+        Pareto, a = 4, n = 6724 & VaR-99 & 0.99 & 12.0\% & 13.0\% (95\%) & 12.0\% (95\%) \\
+        \hline
+        Pareto, a = 4, n = 6724 & ES-97.5 & 0.975 & 13.4\% & 12.6\% (93\%) & 12.5\% (93\%) \\
+        \hline
+        Pareto, a = 4, n = 6724 & ES, equal capital & 0.9684 & 11.9\% & 11.3\% (93\%) & 11.2\% (94\%) \\
+        \hline
+        Pareto, a = 3, n = 1000 & VaR-99 & 0.99 & 42.7\% & 68.3\% (98\%) & 46.8\% (96\%) \\
+        \hline
+        Pareto, a = 3, n = 1000 & ES-97.5 & 0.975 & 47.7\% & 42.8\% (87\%) & 42.3\% (91\%) \\
+        \hline
+        Pareto, a = 3, n = 1000 & ES, equal capital & 0.9662 & 42.1\% & 38.5\% (90\%) & 38.1\% (94\%) \\
+        \hline
+        Pareto, a = 3, n = 6724 & VaR-99 & 0.99 & 16.0\% & 17.4\% (96\%) & 16.1\% (94\%) \\
+        \hline
+        Pareto, a = 3, n = 6724 & ES-97.5 & 0.975 & 19.5\% & 18.9\% (93\%) & 18.4\% (94\%) \\
+        \hline
+        Pareto, a = 3, n = 6724 & ES, equal capital & 0.9662 & 16.8\% & 16.5\% (93\%) & 16.1\% (95\%) \\
+        \hline
+        Pareto, a = 2.5, n = 1000 & VaR-99 & 0.99 & 51.7\% & 85.6\% (98\%) & 57.1\% (96\%) \\
+        \hline
+        Pareto, a = 2.5, n = 1000 & ES-97.5 & 0.975 & 66.8\% & 56.1\% (85\%) & 52.5\% (84\%) \\
+        \hline
+        Pareto, a = 2.5, n = 1000 & ES, equal capital & 0.9641 & 58.2\% & 49.5\% (88\%) & 46.5\% (87\%) \\
+        \hline
+        Pareto, a = 2.5, n = 6724 & VaR-99 & 0.99 & 19.5\% & 21.1\% (96\%) & 18.9\% (93\%) \\
+        \hline
+        Pareto, a = 2.5, n = 6724 & ES-97.5 & 0.975 & 27.3\% & 24.4\% (91\%) & 24.1\% (92\%) \\
+        \hline
+        Pareto, a = 2.5, n = 6724 & ES, equal capital & 0.9641 & 23.1\% & 20.7\% (91\%) & 20.5\% (93\%) \\
+        \hline
+    \end{tabular}
+    \label{tab:basel-sim}
+\end{table}

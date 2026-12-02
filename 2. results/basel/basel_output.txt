@@ -1,0 +1,63 @@
+done: Student-t, nu = 3, n = 1000
+done: Student-t, nu = 3, n = 6724
+done: Student-t, nu = 4, n = 1000
+done: Student-t, nu = 4, n = 6724
+done: Student-t, nu = 6, n = 1000
+done: Student-t, nu = 6, n = 6724
+done: Pareto, a = 4, n = 1000
+done: Pareto, a = 4, n = 6724
+
+TRUE relative width (formula width, coverage | bootstrap width, coverage)
+
+Student-t, nu = 3, n = 1000
+  VaR-99                 level 0.9900  true  49.3%   formula  74.3% ( 98%)   bootstrap  48.9% ( 94%)
+  ES-97.5                level 0.9750  true  55.8%   formula  47.1% ( 86%)   bootstrap  44.8% ( 88%)
+  ES at equal capital    level 0.9669  true  49.9%   formula  42.7% ( 88%)   bootstrap  40.8% ( 92%)
+  ES-97.5 / VaR-99 true width: 1.13   ES (equal capital) / VaR-99: 1.01
+
+Student-t, nu = 3, n = 6724
+  VaR-99                 level 0.9900  true  17.7%   formula  19.3% ( 96%)   bootstrap  17.5% ( 94%)
+  ES-97.5                level 0.9750  true  20.6%   formula  20.1% ( 92%)   bootstrap  19.5% ( 94%)
+  ES at equal capital    level 0.9669  true  18.0%   formula  17.9% ( 93%)   bootstrap  17.5% ( 94%)
+  ES-97.5 / VaR-99 true width: 1.16   ES (equal capital) / VaR-99: 1.02
+
+Student-t, nu = 4, n = 1000
+  VaR-99                 level 0.9900  true  39.6%   formula  57.6% ( 98%)   bootstrap  41.9% ( 96%)
+  ES-97.5                level 0.9750  true  39.1%   formula  36.0% ( 88%)   bootstrap  35.7% ( 86%)
+  ES at equal capital    level 0.9693  true  37.1%   formula  34.1% ( 90%)   bootstrap  33.9% ( 89%)
+  ES-97.5 / VaR-99 true width: 0.99   ES (equal capital) / VaR-99: 0.94
+
+Student-t, nu = 4, n = 6724
+  VaR-99                 level 0.9900  true  14.5%   formula  15.7% ( 96%)   bootstrap  14.4% ( 96%)
+  ES-97.5                level 0.9750  true  14.8%   formula  15.0% ( 94%)   bootstrap  14.6% ( 93%)
+  ES at equal capital    level 0.9693  true  13.4%   formula  13.9% ( 94%)   bootstrap  13.5% ( 94%)
+  ES-97.5 / VaR-99 true width: 1.02   ES (equal capital) / VaR-99: 0.92
+
+Student-t, nu = 6, n = 1000
+  VaR-99                 level 0.9900  true  31.5%   formula  44.6% ( 97%)   bootstrap  32.4% ( 95%)
+  ES-97.5                level 0.9750  true  28.9%   formula  27.7% ( 91%)   bootstrap  27.6% ( 91%)
+  ES at equal capital    level 0.9712  true  27.6%   formula  27.0% ( 92%)   bootstrap  26.8% ( 94%)
+  ES-97.5 / VaR-99 true width: 0.92   ES (equal capital) / VaR-99: 0.88
+
+Student-t, nu = 6, n = 6724
+  VaR-99                 level 0.9900  true  11.9%   formula  12.7% ( 96%)   bootstrap  11.8% ( 94%)
+  ES-97.5                level 0.9750  true  11.5%   formula  11.2% ( 94%)   bootstrap  11.0% ( 92%)
+  ES at equal capital    level 0.9712  true  10.8%   formula  10.6% ( 94%)   bootstrap  10.4% ( 92%)
+  ES-97.5 / VaR-99 true width: 0.96   ES (equal capital) / VaR-99: 0.91
+
+Pareto, a = 4, n = 1000
+  VaR-99                 level 0.9900  true  32.3%   formula  48.5% ( 98%)   bootstrap  35.3% ( 96%)
+  ES-97.5                level 0.9750  true  33.6%   formula  30.6% ( 89%)   bootstrap  31.6% ( 93%)
+  ES at equal capital    level 0.9684  true  30.5%   formula  27.9% ( 90%)   bootstrap  28.8% ( 94%)
+  ES-97.5 / VaR-99 true width: 1.04   ES (equal capital) / VaR-99: 0.94
+
+Pareto, a = 4, n = 6724
+  VaR-99                 level 0.9900  true  12.0%   formula  13.0% ( 95%)   bootstrap  12.0% ( 95%)
+  ES-97.5                level 0.9750  true  13.4%   formula  12.6% ( 93%)   bootstrap  12.5% ( 93%)
+  ES at equal capital    level 0.9684  true  11.9%   formula  11.3% ( 93%)   bootstrap  11.2% ( 94%)
+  ES-97.5 / VaR-99 true width: 1.12   ES (equal capital) / VaR-99: 0.99
+theory, own levels (D&Z): sqrt(g(3)) = 1.26
+theory, own levels (D&Z): sqrt(g(4)) = 1.10
+theory, own levels (D&Z): sqrt(g(6)) = 1.00
+
+saved basel_pair_sim.csv and basel_pair_sim.tex

@@ -1,3 +1,0 @@
-Measure,Value (units of sigma),Rel. width (formula),Rel. width (bootstrap),Observations in the tail
-VaR-99,2.819,13.6%,9.3%,67
-ES-97.5,2.966,11.2%,11.0%,168
