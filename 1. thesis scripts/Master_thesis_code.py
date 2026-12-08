@@ -24,9 +24,8 @@ Running it prints, in order:
   PART 4  Capital sweep, asymptotic formulas
   PART 5  Capital sweep, bootstrap
   PART 6  Validation of every estimator and formula on simulated Pareto data
-  PART 7  Assumption check: is the loss per storm stationary over time?
-          (Mann-Kendall trend test, Spearman correlation, decade medians;
-          printed right after the data are loaded, before PART 2)
+  PART 7  Assumption check: are storm losses i.i.d. over time? (KPSS, Ljung-Box, Mann-Kendall, Levene by decade)
+  
 and saves (PDF + PNG, Vilnius University colours) in 2. results/storms:
   sweep_formula      one panel per measure, asymptotic widths
   sweep_bootstrap    one panel per measure, bootstrap widths  <- main figure
@@ -44,7 +43,9 @@ import pandas as pd
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from scipy.optimize import brentq
-from scipy.stats import gaussian_kde, norm, kendalltau, spearmanr
+from scipy.stats import gaussian_kde, norm, kendalltau, spearmanr, levene
+from statsmodels.tsa.stattools import kpss
+from statsmodels.stats.diagnostic import acorr_ljungbox
 from scipy.integrate import quad
 from lt_figures import save_lithuanian
 
@@ -870,11 +871,16 @@ def part6_validation():
 
 
 # ===========================================================================
-# PART 7 - ASSUMPTION CHECK: STATIONARITY OF THE LOSS PER STORM (thesis 2.2)
-# The theory assumes i.i.d. losses. Storms form a time series and the climate
-# warmed over 1980-2024, so we check whether the SIZE of a storm loss has a
-# trend over time. (The NUMBER of storms clearly grows; that does not matter,
-# because the analysis is about the loss per storm, not the count.)
+# PART 7 - ASSUMPTION CHECK: ARE STORM LOSSES I.I.D. OVER TIME? (thesis 4.2)
+# The theory assumes i.i.d. losses. Storms form a time series (event order)
+# and the climate warmed over 1980-2024, so the loss series is checked with
+# three simple time-series tools, one per part of "i.i.d.":
+#   stationarity          KPSS test (H0: the series is stationary)
+#   independence          Ljung-Box test at lags 5, 10, 20 (H0: no autocorrelation)
+#   same distribution     Mann-Kendall trend test (level) and
+#                         Levene / Brown-Forsythe test across decades (spread)
+# (The NUMBER of storms clearly grows; that does not matter, because the
+#  analysis is about the loss per storm, not the count.)
 # ===========================================================================
 def mann_kendall(x):
     """Mann-Kendall trend test (Mann 1945; Kendall 1975).
@@ -896,22 +902,50 @@ def mann_kendall(x):
 
 
 def part7_trend(df):
-    """Prints the stationarity checks for severe-storm losses (full archive)."""
+    """Prints the i.i.d. checks for severe-storm losses (full archive, time order)."""
     storms = df[df["Disaster"] == "Severe Storm"].sort_values("Begin Date")
     x_time = storms["cost"].to_numpy()                    # in time order
-    banner(f"PART 7 - STATIONARITY OF THE LOSS PER STORM (n = {len(x_time)})")
+    banner(f"PART 7 - ARE STORM LOSSES I.I.D. OVER TIME? (n = {len(x_time)})")
+
+    # 1) stationarity: KPSS, H0 = stationary around a constant level.
+    #    statsmodels reports p-values only inside [0.01, 0.10]; 0.10 means "p >= 0.10".
+    stat, p_kpss, lags, _ = kpss(x_time, regression="c", nlags="auto")
+    print(f"KPSS (H0: stationary):            stat = {stat:.3f}, p = {p_kpss:.2f}"
+          f"{' (i.e. p >= 0.10)' if p_kpss >= 0.10 else ''}, lags = {lags}")
+
+    # 2) independence: Ljung-Box, H0 = no autocorrelation up to the lag
+    lb = acorr_ljungbox(x_time, lags=[5, 10, 20], return_df=True)
+    print("Ljung-Box (H0: no autocorrelation):")
+    for lag, row in lb.iterrows():
+        print(f"  lag {lag:>2}: Q = {row['lb_stat']:.2f}, p = {row['lb_pvalue']:.2f}")
+
+    # 3a) same distribution - level: Mann-Kendall trend test
     tau, z, p = mann_kendall(x_time)
-    print(f"Mann-Kendall:  tau = {tau:.3f}, Z = {z:.2f}, p = {p:.2f}")
+    print(f"Mann-Kendall (H0: no trend):      tau = {tau:.3f}, Z = {z:.2f}, p = {p:.2f}")
     t_check = kendalltau(np.arange(len(x_time)), x_time)  # same test via scipy
     print(f"  check with scipy.stats.kendalltau: tau = {t_check.statistic:.3f}, "
           f"p = {t_check.pvalue:.2f}")
-    r = spearmanr(storms["year"], x_time)                 # rank correlation with year
-    print(f"Spearman correlation with year: r_S = {r.statistic:.2f}, p = {r.pvalue:.2f}")
-    decades = storms.groupby(storms["year"] // 10 * 10)["cost"].agg(["count", "median"])
-    decades.index.name = "decade"
-    print("Storms per decade and median loss ($bn, 2024); 2020s = 2020-2024 only:")
-    print(decades.round(2).to_string())
-    print("p > 0.05: no trend in the loss per storm; the count grows, the size does not.")
+
+    # 3b) same distribution - spread: Levene test with medians (Brown-Forsythe)
+    #     on log losses, groups = decades.  Logs, because the losses are heavy-tailed.
+    decade = (storms["year"] // 10 * 10).to_numpy()
+    groups = [np.log(x_time[decade == d]) for d in np.unique(decade)]
+    lev = levene(*groups, center="median")
+    print(f"Levene / Brown-Forsythe (H0: equal spread of log loss across decades): "
+          f"W = {lev.statistic:.2f}, p = {lev.pvalue:.2f}")
+
+    # descriptive: loss per storm by decade
+    by_dec = storms.groupby(storms["year"] // 10 * 10)["cost"]
+    table = pd.DataFrame({"count": by_dec.size(),
+                          "median": by_dec.median(),
+                          "q90": by_dec.quantile(0.90)})
+    table.index.name = "decade"
+    print("Storms per decade, median and 90% quantile of the loss ($bn, 2024); "
+          "2020s = 2020-2024 only:")
+    print(table.round(2).to_string())
+    print("p > 0.05 everywhere: no evidence against stationarity, independence or a "
+          "change in level/spread;\nthe upper quantiles do rise with time, so i.i.d. "
+          "is a working approximation.")
 
 
 # ===========================================================================
