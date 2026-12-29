@@ -1,6 +1,5 @@
 """
 LIMIT OF THE COVERAGE OF THE VaR INTERVAL WITH THE PAPER'S DENSITY RULE
-=======================================================================
 Thesis, Chapter 4: Theorem 4.1, Example 4.2 with Figure 1, and Table 7 (Section 6.3).
 
 The variance of the VaR estimator contains the density f(q) at the quantile q.
@@ -20,7 +19,7 @@ Output
   var_coverage_limit.csv                 Table 7: the limit for Pareto losses next to
                                          the coverage in the simulation (needs
                                          sim_var_bandwidth.csv from simulation.py)
-  graphs_lt/var_theorem_example_lt       Figure 1: the example with a = 3, C = ES-90
+  graphs_lt/var_theorem_example_lt.png   Figure 1: the example with a = 3, C = ES-90
 Run time: a few seconds.
 """
 
@@ -39,8 +38,8 @@ from scipy.stats import norm  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "1. thesis scripts"))    # the shared modules are there
-from output_tools import (GRAPHS_LT, PAGE_STYLE, PAGE_WIDTH, VU_BURGUNDY,  # noqa: E402
-                          VU_DARK_GREY, apply_style, lt_number, save_figure)
+from output_tools import (PAGE_STYLE, PAGE_WIDTH, VU_BURGUNDY, VU_DARK_GREY,  # noqa: E402
+                          apply_style, lt_number, save_figure)
 
 SHARE = 0.10             # the window must hold at least this share of the observations
 Z = norm.ppf(0.975)      # 1.96, normal quantile of a 95% interval
@@ -86,9 +85,8 @@ def limit_table():
           f"(n = 20000: {difference['n=20000'].max():.3f})")
 
 
-# ---------------------------------------------------------------------------
-# FIGURE 1 (drawn directly in Lithuanian)
-# ---------------------------------------------------------------------------
+# FIGURE 1 OF THE THESIS
+
 def theorem_figure(a=3.0, tau=0.90, n_ticks=300, n_interval=1000, seed=2026):
     """Three panels for Pareto(a), capital = true ES_tau:
     1 - simulated losses as ticks: few of them near the VaR;
@@ -168,8 +166,7 @@ def theorem_figure(a=3.0, tau=0.90, n_ticks=300, n_interval=1000, seed=2026):
         ci.set_xticks(range(1, 8))
         ci.set_xlabel("Nuostolis")
         title(ci, f"3. Todėl VaR intervalas gaunamas per siauras (imtis $n$ = {n_interval})")
-        GRAPHS_LT.mkdir(exist_ok=True)
-        save_figure(fig, GRAPHS_LT, "var_theorem_example_lt", lithuanian=False)
+        save_figure(fig, "var_theorem_example_lt")
         plt.close(fig)
     print("Example 4.2: " + ", ".join(f"{k} = {v:.4f}" for k, v in example.items()))
 

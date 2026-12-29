@@ -1,11 +1,9 @@
 """
 RISK MEASURES: estimators, standard errors and matching at equal capital
-========================================================================
 This is the core of the thesis code. Every other script imports the functions
 below, so all chapters use exactly the same formulas.
 
 The four risk measures (thesis, Example 3.5 and Table 2)
---------------------------------------------------------
     name in the code   level   meaning
     "VaR"              p       the p-quantile of the loss
     "ES"               tau     average of the quantiles above tau (Expected Shortfall)
@@ -13,7 +11,6 @@ The four risk measures (thesis, Example 3.5 and Table 2)
     "Expectile"        delta   balance point between expected excess and expected surplus
 
 What the file contains
-----------------------
     1. Weights d(u) of ES and the extremile                     (thesis, Table 2)
     2. Estimators of the four measures                          (thesis, Section 3.2)
     3. Asymptotic standard errors                               (thesis, Theorem 3.6)
@@ -23,7 +20,6 @@ What the file contains
     7. Hill estimator of the tail index                         (thesis, Section 5.2)
 
 Notation
---------
     xs      sample of losses SORTED from smallest to largest, X_(1) <= ... <= X_(n)
     n       sample size
     u_i     i / (n + 1), the position of the i-th smallest loss inside (0, 1)
@@ -45,12 +41,11 @@ Z95 = 1.96                # 97.5% quantile of N(0,1): half-width of a 95% interv
 MIN_TAIL_OBS = 10         # reliability rule, see is_reliable()
 
 
-# ===========================================================================
 # 1. WEIGHTS d(u) OF THE DISTORTION MEASURES (thesis, Table 2)
 #    A distortion measure is a weighted average of the sorted losses. The weight
 #    of a loss depends only on its position u in the sorted sample (0 = smallest
 #    loss, 1 = largest loss).
-# ===========================================================================
+
 def positions(n):
     """Positions u_i = i / (n + 1), i = 1, ..., n.
     Dividing by n + 1 (not n) keeps every position strictly between 0 and 1."""
@@ -73,9 +68,8 @@ def weight_extremile(u, tau):
 WEIGHT = {"ES": weight_es, "Extremile": weight_extremile}
 
 
-# ===========================================================================
 # 2. ESTIMATORS (thesis, Section 3.2)
-# ===========================================================================
+
 def weighted_mean(xs, weight, level):
     """Estimator of ES and the extremile, thesis eq. (4):
            sum_i d(u_i) X_(i)  /  sum_i d(u_i)."""
@@ -102,11 +96,10 @@ def expectile_estimate(xs, delta):
     return brentq(balance, xs[0], xs[-1], xtol=1e-12)
 
 
-# ===========================================================================
 # 3. ASYMPTOTIC STANDARD ERRORS (thesis, Theorem 3.6)
 #    Each s.e. is sigma / sqrt(n), with the unknown distribution F in the
 #    variance formula replaced by the empirical distribution of the sample.
-# ===========================================================================
+
 def weighted_sum_se(xs, weight, level):
     """S.e. of (1/n) sum_i d(u_i) X_(i): thesis eq. (5), eq. (18) of the paper,
            sigma^2 = double integral of d(u) d(v) [min(u,v) - u v] dQ(u) dQ(v).
@@ -145,10 +138,10 @@ def expectile_se(xs, delta, estimate=None):
     return np.sqrt(np.mean(influence ** 2) / denominator ** 2 / len(xs))
 
 
-# ---- VaR: sigma^2 = p (1 - p) / f(q)^2 ------------------------------------
+# VaR: sigma^2 = p (1 - p) / f(q)^2
 # The variance needs the density f at the quantile q. How f is estimated decides
-# whether the interval works at all (thesis, Chapter 4 and Section 6.3), so three
-# density estimates are available.
+# whether the interval works at all (thesis, Chapter 4 and Section 6.3), so two
+# estimates are compared: the rule of the paper and Hall-Sheather.
 def _gaussian_kernel_density(xs, x0, h):
     """Kernel density estimate at the point x0 with bandwidth h."""
     return np.mean(np.exp(-0.5 * ((x0 - xs) / h) ** 2)) / (h * np.sqrt(2 * np.pi))
@@ -158,11 +151,6 @@ def _silverman_bandwidth(xs):
     """Silverman's rule of thumb: 0.9 * min(s.d., IQR / 1.34) * n^(-1/5)."""
     iqr = np.subtract(*np.percentile(xs, [75, 25]))
     return 0.9 * min(xs.std(ddof=1), iqr / 1.34) * len(xs) ** (-0.2)
-
-
-def density_silverman(xs, x0):
-    """Kernel density at x0 with Silverman's bandwidth (shrinks as n grows)."""
-    return _gaussian_kernel_density(xs, x0, _silverman_bandwidth(xs))
 
 
 def density_paper_rule(xs, x0, min_share=0.10):
@@ -197,9 +185,8 @@ def var_se_hall_sheather(xs, p):
     return np.sqrt(p * (1 - p) / n) * one_over_f
 
 
-# ===========================================================================
 # 4. ONE INTERFACE FOR THE FOUR MEASURES
-# ===========================================================================
+
 def estimate(name, xs, level):
     """Estimate of the measure `name` at its own level."""
     if name == "VaR":
@@ -211,7 +198,7 @@ def estimate(name, xs, level):
 
 def estimate_and_se(name, xs, level, var_se=var_se_hall_sheather):
     """Estimate and its asymptotic s.e. The 95% interval is estimate +- Z95 * s.e.
-    `var_se` selects the density estimate for VaR (default: Hall-Sheather)."""
+    `var_se` selects the standard error of VaR (default: Hall-Sheather)."""
     if name == "VaR":
         return var_estimate(xs, level), var_se(xs, level)
     if name == "Expectile":
@@ -221,11 +208,10 @@ def estimate_and_se(name, xs, level, var_se=var_se_hall_sheather):
             weighted_mean_se(xs, WEIGHT[name], level))
 
 
-# ===========================================================================
 # 5. EQUAL CAPITAL (thesis, Section 3.3)
 #    The measures are compared at the same capital C, not at the same level.
 #    Each measure increases in its level, so exactly one level gives C.
-# ===========================================================================
+
 def match_level(name, xs, C):
     """Level at which the measure `name`, estimated from xs, equals the capital C.
     Returns None if no level reaches C (possible only in very small samples)."""
@@ -246,9 +232,8 @@ def match_level(name, xs, C):
     return brentq(gap, lo, hi, xtol=1e-12)
 
 
-# ===========================================================================
 # 6. RELIABILITY RULE (thesis, Section 3.6)
-# ===========================================================================
+
 def observations_above(xs, value):
     """Number of losses larger than `value`."""
     return int(np.sum(xs > value))
@@ -261,9 +246,8 @@ def is_reliable(xs, value):
     return observations_above(xs, value) >= MIN_TAIL_OBS
 
 
-# ===========================================================================
 # 7. TAIL INDEX
-# ===========================================================================
+
 def hill(xs, k):
     """Hill (1975) estimate of the tail index from the k largest losses:
            1 / ( mean of ln X over the k largest  -  ln X_(n-k) ).

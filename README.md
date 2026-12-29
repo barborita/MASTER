@@ -23,7 +23,7 @@ the true values are known, and on daily losses of the S&P 500 index (6724 GARCH 
 
 1. `1. thesis scripts/risk_measures.py` holds every formula: the four estimators, their standard
    errors, and the search for the level that gives the capital *C*. All other scripts use it.
-2. `1. thesis scripts/storm_analysis.py`, Part 4, is the simplest application of the method.
+2. `1. thesis scripts/storm_analysis.py`, Part 3, is the simplest application of the method.
 3. The tables below show which script and which file belong to each table and figure of the thesis.
 
 Every script begins with a description of its question, its parts, the thesis sections and tables
@@ -37,26 +37,25 @@ they belong to, and the files it writes.
 | `1. thesis scripts/` | Shared functions and the analyses of the storms and the S&P 500 |
 | `2. results/` | Results of these scripts: `storms`, `sp500`, `basel`, `robustness`, `checks` |
 | `3. simulation/` | Scripts and results of the simulation study |
-| `graphs_lt/` | All figures with Lithuanian text, as used in the thesis |
+| `graphs_lt/` | The six figures of the thesis |
 
-In each results folder the `*_output.txt` file contains everything the script printed, the `.csv`
-files contain the unrounded numbers, and the `.tex` files are English drafts of the tables.
+The `*_output.txt` files contain everything the scripts printed, with the numbers rounded as in the
+thesis. The `.csv` files contain the unrounded numbers.
 
 ## Scripts
 
 | Order | Script | What it does | Run time* |
 |---|---|---|---|
 | shared | `1. thesis scripts/risk_measures.py` | Estimators, standard errors, equal-capital matching | – |
-| shared | `1. thesis scripts/output_tools.py` | Folders, figure style, saving of tables and figures | – |
-| shared | `1. thesis scripts/lt_figures.py` | Translates the figures into Lithuanian | – |
+| shared | `1. thesis scripts/output_tools.py` | Folders, figure style, saving of figures and printed results | – |
 | optional | `1. thesis scripts/yahoo_finance_data.py` | Downloads the S&P 500 data again | seconds |
 | 1 | `1. thesis scripts/storm_analysis.py` | Severe storms (Chapter 5) | 1 min |
 | 2 | `1. thesis scripts/financial_analysis.py` | S&P 500: GARCH model and equal capital (Chapter 7) | 2 min |
-| 3 | `1. thesis scripts/basel_pair_sim.py` | VaR 0.99 against ES 0.975 with known truth (Section 7.6) | 2 min |
+| 3 | `1. thesis scripts/basel_pair_sim.py` | VaR 0.99 against ES 0.975 with known truth (Section 7.6) | 1 min |
 | 4 | `3. simulation/simulation.py` | Simulation study (Chapter 6) | seconds; 2 min if everything is computed again |
 | 5 | `3. simulation/var_coverage_limit.py` | Limit of Theorem 4.1 for Pareto losses (Chapter 4) | seconds |
-| 6 | `3. simulation/simulation_figures.py` | Figures of the simulation study | 1 min |
-| 7 | `1. thesis scripts/robustness.py` | Robustness checks, needs 1, 2 and 4 | 1 min |
+| 6 | `3. simulation/simulation_figures.py` | Figures of the simulation study | seconds |
+| 7 | `1. thesis scripts/robustness.py` | Robustness checks, needs 1 and 2 | seconds |
 | 8 | `1. thesis scripts/checks.py` | Numbers quoted only in the text, needs 1, 2, 4 and 5 | seconds |
 
 \* measured on a computer with 4 processor cores
@@ -74,11 +73,11 @@ The other scripts are started in the same way. They find their folders themselve
 already saved in the repository, so any script can be run alone. The random numbers have fixed
 seeds, so a repeated run gives the same results.
 
-`simulation.py` computes only the settings missing in its saved files. Two options help to check it:
+`simulation.py` computes only the settings missing in its saved files. To check the saved files, this
+command recomputes some settings and compares them:
 
 ```
-python "3. simulation/simulation.py" --verify     recomputes some settings and compares them with the saved files
-python "3. simulation/simulation.py" --quick      small test run, saved separately in "quick_test"
+python "3. simulation/simulation.py" --verify
 ```
 
 ## Thesis tables
@@ -86,28 +85,27 @@ python "3. simulation/simulation.py" --quick      small test run, saved separate
 | Table | Content | Script | File with the numbers |
 |---|---|---|---|
 | 1, 2 | Properties and definitions of the measures | theory | – |
-| 3 | Storms: levels that give the same capital | `storm_analysis.py`, Part 5 | `storms/matched_parameters.csv` |
-| 4 | Storms: interval widths | `storm_analysis.py`, Part 4 | `storms/capital_sweep.csv` |
-| 5 | Simulation: true widths, *n* = 5000 | `simulation.py`, Parts B and F | `sim_grid.csv`, `sim_student.csv` |
+| 3 | Storms: levels that give the same capital | `storm_analysis.py`, Part 3 | `storms/storm_output.txt` |
+| 4 | Storms: interval widths | `storm_analysis.py`, Part 3 | `storms/capital_sweep.csv` |
+| 5 | Simulation: true widths, *n* = 5000 | `simulation.py`, Parts B and C | `sim_grid.csv`, `sim_student.csv` |
 | 6 | Coverage of the VaR interval, Hall-Sheather | `simulation.py`, Part D | `sim_var_bandwidth.csv` |
 | 7 | Theorem 4.1 against the simulation | `var_coverage_limit.py` | `var_coverage_limit.csv` |
 | 8 | S&P 500: interval widths | `financial_analysis.py`, Part 4 | `sp500/fin_sweep.csv` |
-| 9 | Regulatory pair VaR 0.99 and ES 0.975 | `basel_pair_sim.py`; S&P 500 rows: `financial_analysis.py`, Part 5 | `basel/basel_pair_sim.csv`, `sp500/fin_basel.tex` |
+| 9 | Regulatory pair VaR 0.99 and ES 0.975 | `basel_pair_sim.py`; S&P 500 rows: `financial_analysis.py`, Part 5 | `basel/basel_pair_sim.csv`, `sp500/fin_output.txt` |
 | 10 | Summary of the main results | `checks.py`, block B | `checks/checks_output.txt` |
 | 11 | Replication of Debrauwer et al. (2025) | `storm_analysis.py`, Part 1 | `storms/storm_output.txt` |
 | 12, 13 | Storms: assumptions and decades | `storm_analysis.py`, Part 2 | `storms/storm_output.txt` |
-| 14 | Definitions of the empirical quantile | `robustness.py`, Check 3 | `robustness/rob_quantile_def_storms.tex` |
-| 15 | Tail index (Hill) | `robustness.py`, Check 2 | `robustness/rob_hill.tex` |
+| 14 | Definitions of the empirical quantile | `robustness.py`, Check 2 | `robustness/robustness_output.txt` |
+| 15 | Tail index (Hill) | `robustness.py`, Check 1 | `robustness/robustness_output.txt` |
 | 16 | Design of the simulation | `simulation.py`, SETTINGS | – |
-| 17 | Coverage of the asymptotic intervals | `simulation.py`, Part E | `sim_table_bias_sd_rmse.csv` |
+| 17 | Coverage of the asymptotic intervals | `simulation.py`, Part E | `sim_coverage.csv` |
 | 18 | Replication of Danielsson & Zhou (2016) | `simulation.py`, Part A | `sim_dz_table1.csv` |
-| 19 | S&P 500: description of the losses | `financial_analysis.py`, Part 1 | `sp500/fin_data_summary.tex` |
-| 20 | GARCH parameters | `financial_analysis.py`, Part 2 | `sp500/fin_garch_params.tex` |
-| 21, 22 | Ljung-Box and ARCH-LM tests | `financial_analysis.py`, Part 3 | `sp500/fin_ljungbox.tex`, `fin_archlm.tex` |
-| 23 | S&P 500: levels that give the same capital | `financial_analysis.py`, Part 4 | `sp500/fin_sweep.csv` |
-| 24 | S&P 500: bootstrap widths | `financial_analysis.py`, Part 4 | `sp500/fin_sweep_check.tex` |
+| 19 | S&P 500: description of the losses | `financial_analysis.py`, Part 1 | `sp500/fin_output.txt` |
+| 20 | GARCH parameters | `financial_analysis.py`, Part 2 | `sp500/fin_output.txt` |
+| 21, 22 | Ljung-Box and ARCH-LM tests | `financial_analysis.py`, Part 3 | `sp500/fin_output.txt` |
+| 23, 24 | S&P 500: levels that give the same capital, bootstrap widths | `financial_analysis.py`, Part 4 | `sp500/fin_sweep.csv` |
 | 25 | Short samples, 250 and 1000 days | `financial_analysis.py`, Part 6 | `sp500/fin_subsamples.csv` |
-| 26, 27 | GJR-GARCH model | `robustness.py`, Check 4 | `robustness/rob_gjr_params.tex`, `rob_gjr_widths.tex` |
+| 26, 27 | GJR-GARCH model | `robustness.py`, Check 3 | `robustness/robustness_output.txt` |
 
 Files that begin with `sim_` or `var_` are in `3. simulation/`, the others in `2. results/`.
 
@@ -115,14 +113,12 @@ Files that begin with `sim_` or `var_` are in `3. simulation/`, the others in `2
 
 | Figure | File in `graphs_lt/` | Script |
 |---|---|---|
-| 1 | `var_theorem_example_lt` | `var_coverage_limit.py` |
-| 2 | `sweep_bootstrap_lt` | `storm_analysis.py` |
-| 3 | `fin_overview_lt` | `financial_analysis.py` |
-| 4 | `fin_sweep_bootstrap_lt` | `financial_analysis.py` |
-| 5 | `sim_winner_map_lt` | `simulation_figures.py` |
-| 6 | `sim_winner_map_student_lt` | `simulation_figures.py` |
-
-The other figures are additional: they show the same results in other ways and are not in the thesis.
+| 1 | `var_theorem_example_lt.png` | `var_coverage_limit.py` |
+| 2 | `sweep_bootstrap_lt.png` | `storm_analysis.py` |
+| 3 | `fin_overview_lt.png` | `financial_analysis.py` |
+| 4 | `fin_sweep_bootstrap_lt.png` | `financial_analysis.py` |
+| 5 | `sim_winner_map_lt.png` | `simulation_figures.py` |
+| 6 | `sim_winner_map_student_lt.png` | `simulation_figures.py` |
 
 ## Data
 

@@ -1,60 +1,46 @@
 
-==============================================================================
+
 A  SIMULATION: COUNTS OVER ALL SETTINGS (Section 6.2)
-==============================================================================
+
 settings: 120 in total, 72 reliable (45 Pareto, 27 Student-t)
 tail index <= 3: VaR is best or within 5% of the best in 45 of 45 settings
 tail index >= 4: ES is best in 27 of 27 settings
 tail index = 4: the advantage of ES over VaR is below 5% in 9 of 18 settings
 expectile interval narrower than the ES interval: 0 of 120 settings
 
-==============================================================================
+
 B  WIDTH OF THE EXPECTILE / WIDTH OF ES (Table 10)
-==============================================================================
+
 storms (bootstrap)                        1.14 to 1.29
 simulation, n = 5000, tail index 2.5-3    1.37 to 1.90
 simulation, n = 5000, tail index 4-6      1.28 to 1.78
 S&P 500 residuals (formula)               1.22 to 1.58
 
-==============================================================================
+
 C  S&P 500 RESIDUALS, ALL 39 CAPITAL LEVELS (Section 7.5)
-==============================================================================
+
 formula:   ES is at most 2.1% wider than the best measure; largest difference ES - extremile 0.8 percentage points
 bootstrap: VaR is narrower than ES at 9 of 39 levels
 smallest number of residuals above the capital: 25
 
-==============================================================================
+
 D  VaR INTERVAL WITH THE PAPER'S DENSITY RULE (Section 6.3, Table 7)
-==============================================================================
+
 limit of the coverage (Theorem 4.1): 13% to 46%; simulated coverage: 13% to 48%
 the density is overestimated 3.2 to 11.6 times
 largest |simulation - limit|: 2.6 percentage points, for n = 20000: 1.2
 
-==============================================================================
+
 E  GARCH MODEL (Appendix 3)
-==============================================================================
+
 Student-t innovations: robust and classical standard errors differ by at most 9%
 normal innovations: robust and classical standard errors differ by at most 63%
 data to Dec 2024: alpha_1 + beta_1 = 0.9964, half-life of a volatility shock 193 days
 data to Sep 2026: alpha_1 + beta_1 = 0.9951, half-life of a volatility shock 142 days
 constant mean instead of AR(1): Ljung-Box p-values of the residuals 0.02 (10 lags) and 0.02 (20 lags)
 
-==============================================================================
+
 F  TAIL INDEX OF THE RESIDUALS BY PERIOD, HILL ESTIMATE WITH k = 100 (Chapter 8)
-==============================================================================
+
 2000-2012: n = 3267, tail index 4.9
 2013-2026: n = 3457, tail index 3.2
-
-==============================================================================
-G  WIDTHS WITHOUT THE COVID PERIOD, 2020-02-19 to 2020-06-30 (extra check)
-==============================================================================
-relative width of the asymptotic interval, %:
-sample  full sample                           without COVID                          
-measure         VaR    ES Extremile Expectile           VaR    ES Extremile Expectile
-level                                                                                
-0.800           6.9   6.9       7.1       8.4           6.9   6.9       7.1       8.4
-0.900           8.8   7.3       7.8       9.8           8.7   7.3       7.8       9.7
-0.950           9.5   8.8       9.4      12.9           9.8   8.8       9.4      13.0
-0.975          16.2  11.2      11.7      17.7          16.2  11.2      11.7      17.9
-0.990          22.1  16.0      15.7      21.3          21.8  16.0      16.0      22.4
-largest change: 1.05 percentage points

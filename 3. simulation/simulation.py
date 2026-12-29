@@ -1,6 +1,5 @@
 """
 SIMULATION STUDY (thesis, Chapter 6 and Appendix 2)
-===================================================
 On real data the true values of the risk measures are unknown, so precision can only
 be estimated. Here samples are drawn from distributions whose true values are known
 exactly. The real spread of the estimates and the real coverage of the confidence
@@ -11,16 +10,14 @@ tau. Set each measure to the level at which its TRUE value equals C. Draw R = 20
 samples, estimate the four measures in each, and compute
     true relative width   distance between the 2.5% and 97.5% quantiles of the 2000
                           estimates, divided by C      <- the main result: precision
-    bias                  average estimate / C - 1
     coverage              share of the asymptotic 95% intervals that contain C
 
-The script has six parts:                                           thesis
+The script has five parts:                                          thesis
   PART A  Replication of Danielsson & Zhou (2016)                   Table 18
   PART B  Pareto losses, tail index a = 4, 3, 2.5, 2.2, 2           Table 5, Fig. 5
-  PART C  Coverage of the bootstrap interval (part of the settings) (robustness.py)
-  PART D  VaR interval: which density estimate works?               Tables 6, 7
-  PART E  All single estimates for selected settings                Table 17
-  PART F  Student-t losses, nu = 6, 4, 3                            Table 5, Fig. 6
+  PART C  Student-t losses, nu = 6, 4, 3                            Table 5, Fig. 6
+  PART D  VaR interval with two density estimates                   Tables 6, 7
+  PART E  Coverage of the intervals of all four measures            Table 17
 
 How to run it
   python simulation.py            computes only the settings that are missing in the
@@ -29,15 +26,12 @@ How to run it
                                   deleting the sim_*.csv files everything is computed
                                   again (about 2 minutes on 4 processor cores).
   python simulation.py --verify   recomputes some settings from the beginning and compares
-                                  them with the saved files (about 1 minute)
-  python simulation.py --quick    small test of the whole script (100 samples per setting);
-                                  its files go to the subfolder quick_test
+                                  them with the saved files
 
 The figures are drawn from the saved files by simulation_figures.py.
 
 Output (this folder): simulation_output.txt (everything printed), sim_dz_table1.csv,
-sim_grid.csv, sim_bootstrap.csv, sim_var_bandwidth.csv, sim_raw_estimates.csv,
-sim_table_bias_sd_rmse.csv, sim_student.csv, and tables as sim_*.tex.
+sim_grid.csv, sim_student.csv, sim_var_bandwidth.csv, sim_coverage.csv.
 """
 
 import os
@@ -47,48 +41,39 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.integrate import cumulative_trapezoid, quad, trapezoid
+from scipy.integrate import quad
 from scipy.optimize import brentq
 from scipy.stats import t as student_t
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "1. thesis scripts"))    # the shared modules are there
-from output_tools import banner, latex_table, log_to  # noqa: E402
-from risk_measures import (MEASURES, WEIGHT, Z95, density_paper_rule,  # noqa: E402
-                           density_silverman, estimate, estimate_and_se, expectile_se, positions,
-                           var_estimate, var_se_hall_sheather, var_se_paper_rule, weight_es,
-                           weighted_mean_se)
+from output_tools import heading, log_to  # noqa: E402
+from risk_measures import (MEASURES, Z95, density_paper_rule, estimate,  # noqa: E402
+                           estimate_and_se, positions, var_estimate, var_se_hall_sheather,
+                           weight_es)
 
-# ===========================================================================
 # SETTINGS (thesis, Table 16)
-# ===========================================================================
-QUICK = "--quick" in sys.argv
-OUT = HERE / "quick_test" if QUICK else HERE
-WORKERS = max(1, (os.cpu_count() or 2) - 2)              # processor cores used in parallel
 
-R = 100 if QUICK else 2000                               # samples per setting
-LEVELS = [0.90, 0.95] if QUICK else [0.80, 0.90, 0.95, 0.975, 0.99]   # C = true ES here
-NS = [200, 1000] if QUICK else [200, 1000, 5000]         # sample sizes
-ALPHAS = [3.0, 2.5] if QUICK else [4.0, 3.0, 2.5, 2.2, 2.0]           # Pareto tail index
+WORKERS = max(1, (os.cpu_count() or 2) - 2)              # processor cores used in parallel
+R = 2000                                                 # samples per setting
+LEVELS = [0.80, 0.90, 0.95, 0.975, 0.99]                 # the capital C = true ES at this level
+NS = [200, 1000, 5000]                                   # sample sizes
+ALPHAS = [4.0, 3.0, 2.5, 2.2, 2.0]                       # Pareto tail index
 STUDENT_NUS = [6.0, 4.0, 3.0]                            # Student-t tail index
 # Part A: sample size, degrees of freedom and level, as in Danielsson & Zhou
-DZ_SAMPLES = 200 if QUICK else 10_000
+DZ_SAMPLES = 10_000
 DZ_SETTINGS = [(n, nu, p) for n in (300, 1000, 12_500) for nu in (2.5, 5.0)
                for p in (0.99, 0.90)]
-# Part C: samples per setting, and bootstrap resamples per sample
-BOOT_R, BOOT_B = (30, 50) if QUICK else (300, 300)
-BOOT_SETTINGS = [(a, n, tau) for a in (3.0, 2.5) for n in (200, 1000) for tau in (0.90, 0.95)]
 # Part D
-VAR_NS = [200, 1000] if QUICK else [200, 1000, 5000, 20_000]
+VAR_NS = [200, 1000, 5000, 20_000]
 VAR_LEVELS = [0.90, 0.95]
 # Part E: a lighter tail and one similar to the storms
-RAW_ALPHAS = [3.0, 2.5] if QUICK else [4.0, 2.5]
-RAW_LEVELS = [0.90, 0.95] if QUICK else [0.90, 0.975]
+COVERAGE_ALPHAS = [4.0, 2.5]
+COVERAGE_LEVELS = [0.90, 0.975]
 
 
-# ===========================================================================
 # PARETO DISTRIBUTION, F(x) = 1 - x^(-a) for x >= 1: TRUE VALUES
-# ===========================================================================
+
 def pareto_quantile(u, a):
     """True VaR at level u. With uniform random u it also generates Pareto losses."""
     return (1 - u) ** (-1 / a)
@@ -129,10 +114,9 @@ def pareto_level(name, C, a):
     return brentq(lambda d: pareto_expectile(d, a) - C, 0.5, 1 - 1e-12, xtol=1e-14)
 
 
-# ===========================================================================
 # STUDENT-t DISTRIBUTION WITH nu DEGREES OF FREEDOM: TRUE VALUES
 # Its tail index equals nu, so nu plays the role of the Pareto a.
-# ===========================================================================
+
 def t_excess(c, nu):
     """E[(X - c)+] = (nu + c^2) / (nu - 1) f(c) - c P(X > c)."""
     return (nu + c * c) / (nu - 1) * student_t.pdf(c, nu) - c * student_t.sf(c, nu)
@@ -174,39 +158,8 @@ def t_level(name, C, nu):
     return brentq(lambda d: t_expectile(d, nu) - C, 0.5, 1 - 1e-12, xtol=1e-14)
 
 
-def t_asymptotic_sd(name, level, nu):
-    """sigma of Theorem 3.6 at the TRUE Student-t distribution (nothing is estimated).
-    Compared with the simulated spread in Part F."""
-    def pdf(x):
-        return student_t.pdf(x, nu)
-    if name == "VaR":
-        return np.sqrt(level * (1 - level)) / pdf(student_t.ppf(level, nu))
-    if name == "ES":
-        q = student_t.ppf(level, nu)
-        m1 = t_es(level, nu) - q                                # E[X - q | X > q]
-        m2 = quad(lambda x: (x - q) ** 2 * pdf(x), q, np.inf, limit=200)[0] / (1 - level)
-        return np.sqrt((m2 - m1 * m1 + level * m1 * m1) / (1 - level))
-    if name == "Expectile":
-        e = t_expectile(level, nu)
-        F = student_t.cdf(e, nu)
-        above = quad(lambda x: (x - e) ** 2 * pdf(x), e, np.inf, limit=200)[0]
-        below = nu / (nu - 2) + e * e - above                   # E(X - e)^2 = Var X + e^2
-        denominator = level * (1 - F) + (1 - level) * F
-        return np.sqrt(level ** 2 * above + (1 - level) ** 2 * below) / denominator
-    # extremile: the double integral of Theorem 3.6 on the grid x = sinh(s), which is
-    # dense in the centre and reaches far into both tails
-    r = np.log(0.5) / np.log(level)
-    s = np.linspace(-12, 16, 400_001)
-    x = np.sinh(s)
-    F, S = student_t.cdf(x, nu), student_t.sf(x, nu)
-    w = r * F ** (r - 1) * np.cosh(s)                           # d(F(x)) dx/ds
-    inner = cumulative_trapezoid(w * F, s, initial=0)
-    return np.sqrt(2 * trapezoid(w * S * inner, s))
-
-
-# ===========================================================================
 # HELPERS
-# ===========================================================================
+
 def sorted_samples(rng, n, count, draw):
     """Yields `count` sorted samples of size n; draw(rng, shape) makes the losses.
     They are drawn in blocks of at most a million numbers to save memory."""
@@ -231,10 +184,10 @@ def middle_95(values):
     return hi - lo
 
 
-def run_missing(file, keys, settings, worker, columns=None):
+def run_missing(file, keys, settings, worker):
     """Runs worker(setting) in parallel for every setting that is not yet in the saved
     file. The file is saved after every setting, so a stopped run can be continued."""
-    path = OUT / file
+    path = HERE / file
     done = pd.read_csv(path) if path.exists() else pd.DataFrame()
     saved = set() if done.empty else set(done[keys].itertuples(index=False, name=None))
     todo = [s for s in settings if s not in saved]
@@ -242,17 +195,16 @@ def run_missing(file, keys, settings, worker, columns=None):
     if todo:
         with ProcessPoolExecutor(WORKERS) as pool:
             for k, rows in enumerate(pool.map(worker, todo), 1):
-                done = pd.concat([done, pd.DataFrame(rows, columns=columns)], ignore_index=True)
+                done = pd.concat([done, pd.DataFrame(rows)], ignore_index=True)
                 done.to_csv(path, index=False)
                 print(f"  [{k}/{len(todo)}] {dict(zip(keys, todo[k - 1]))} done")
     return done
 
 
-# ===========================================================================
 # PART A - REPLICATION OF DANIELSSON & ZHOU (2016), Table 1 (thesis, Table 18)
 # VaR and ES at the SAME level p for Student-t losses. Reported is the standard
 # deviation of estimate / truth. The agreement shows that the simulation is correct.
-# ===========================================================================
+
 DZ_PUBLISHED = {  # (n, nu, p): published standard deviations (VaR, ES)
     (300, 2.5, 0.99): (0.33, 0.56), (300, 2.5, 0.90): (0.11, 0.20),
     (300, 5.0, 0.99): (0.18, 0.22), (300, 5.0, 0.90): (0.09, 0.10),
@@ -288,7 +240,7 @@ def dz_setting(setting):
 
 def part_a():
     """Prints our standard deviations next to the published ones."""
-    banner(f"PART A - DANIELSSON & ZHOU (2016), TABLE 1, {DZ_SAMPLES} samples per setting")
+    heading(f"PART A - DANIELSSON & ZHOU (2016), TABLE 1, {DZ_SAMPLES} samples per setting")
     res = run_missing("sim_dz_table1.csv", ["n", "nu", "p"], DZ_SETTINGS, dz_setting)
     print(f"\n{'n':>6}{'nu':>5}{'p':>6} | {'VaR sd':>7}{'(paper)':>8} {'99% interval':>14}"
           f" | {'ES sd':>6}{'(paper)':>8} {'99% interval':>14}")
@@ -300,118 +252,91 @@ def part_a():
     print("sd = standard deviation of estimate / truth; interval = 0.5% and 99.5% quantiles")
 
 
-# ===========================================================================
 # PART B - PARETO LOSSES AT EQUAL CAPITAL (thesis, Table 5 and Figure 5)
-# ===========================================================================
-def simulate_setting(rng, n, C, levels, draw):
-    """R samples: estimates and standard errors of the four measures."""
+
+def true_widths(rng, n, C, levels, draw):
+    """Draws R samples and returns the true relative width of every measure: the middle 95%
+    of the R estimates, divided by the capital C."""
     est = {m: np.empty(R) for m in MEASURES}
-    se = {m: np.empty(R) for m in MEASURES}
     for r, xs in enumerate(sorted_samples(rng, n, R, draw)):
         for m in MEASURES:
-            est[m][r], se[m][r] = estimate_and_se(m, xs, levels[m])
-    return est, se
+            est[m][r] = estimate(m, xs, levels[m])
+    return {m: middle_95(est[m]) / C for m in MEASURES}
 
 
 def pareto_setting(setting):
-    """One setting (n, a, tau): one result row per measure. true_rel_width is the main result;
-    formula_coverage and formula_rel_width describe the asymptotic 95% interval."""
+    """One setting (n, a, tau): one result row per measure."""
     n, a, tau = setting
     rng = np.random.default_rng([int(a * 10), n, int(tau * 1000)])
     C = pareto_es(tau, a)
     levels = {m: pareto_level(m, C, a) for m in MEASURES}
-    est, se = simulate_setting(rng, n, C, levels, pareto_draw(a))
+    widths = true_widths(rng, n, C, levels, pareto_draw(a))
     return [dict(alpha=a, n=n, level=tau, capital=C, measure=m, param=levels[m],
-                 true_rel_width=middle_95(est[m]) / C,
-                 bias=est[m].mean() / C - 1,
-                 formula_coverage=np.mean(np.abs(est[m] - C) <= Z95 * se[m]),
-                 formula_rel_width=np.mean(2 * Z95 * se[m]) / C,
-                 obs_above=n * (1 - levels["VaR"])) for m in MEASURES]
+                 true_rel_width=widths[m], obs_above=n * (1 - levels["VaR"]))
+            for m in MEASURES]
 
 
 def print_widths(res, tail_column):
-    """Table of true widths; in brackets the coverage of the asymptotic interval."""
-    cells = res.assign(cell=[f"{w:.1%} ({c:.0%})" for w, c in
-                             zip(res.true_rel_width, res.formula_coverage)])
-    for n, sub in cells.groupby("n"):
-        print(f"\nn = {n}: true relative width at equal capital "
-              "(in brackets: coverage of the asymptotic 95% interval)")
-        table = sub.pivot(index=[tail_column, "level"], columns="measure", values="cell")[MEASURES]
+    """Table of the true widths, one block per sample size."""
+    for n, sub in res.groupby("n"):
+        print(f"\nn = {n}: true relative width at equal capital")
+        table = sub.pivot(index=[tail_column, "level"], columns="measure",
+                          values="true_rel_width")[MEASURES].map(lambda v: f"{v:.1%}")
         table["obs. above C"] = sub.groupby([tail_column, "level"]).obs_above.first().round(1)
         print(table.to_string())
 
 
 def part_b():
-    """Computes (or loads) all Pareto settings, prints the widths and returns the results."""
-    banner(f"PART B - PARETO LOSSES AT EQUAL CAPITAL, R = {R} (Table 5, Figure 5)")
+    """Computes (or loads) all Pareto settings and prints the widths."""
+    heading(f"PART B - PARETO LOSSES AT EQUAL CAPITAL, R = {R} (Table 5, Figure 5)")
     res = run_missing("sim_grid.csv", ["n", "alpha", "level"],
                       [(n, a, tau) for n in NS for a in ALPHAS for tau in LEVELS], pareto_setting)
     print_widths(res, "alpha")
-    return res
 
 
-# ===========================================================================
-# PART C - COVERAGE OF THE BOOTSTRAP INTERVAL
-# Slow, because every sample needs its own bootstrap; therefore only 8 settings
-# with 300 samples and 300 resamples each. Used in Check 1 of robustness.py.
-# ===========================================================================
-def bootstrap_setting(setting):
-    """One setting (a, n, tau): share of the bootstrap intervals that contain the true capital,
-    and their average relative width."""
-    a, n, tau = setting
-    rng = np.random.default_rng([int(a * 10), n, int(tau * 1000), 7])
-    C = pareto_es(tau, a)
-    levels = {m: pareto_level(m, C, a) for m in MEASURES}
-    hits = {m: 0 for m in MEASURES}
-    widths = {m: [] for m in MEASURES}
-    for _ in range(BOOT_R):
-        x = pareto_quantile(rng.random(n), a)
-        resamples = np.sort(x[rng.integers(0, n, (BOOT_B, n))], axis=1)
-        for m in MEASURES:
-            lo, hi = np.percentile([estimate(m, s, levels[m]) for s in resamples], [2.5, 97.5])
-            hits[m] += lo <= C <= hi
-            widths[m].append((hi - lo) / C)
-    return [dict(alpha=a, n=n, level=tau, measure=m, boot_coverage=hits[m] / BOOT_R,
-                 boot_rel_width=np.mean(widths[m])) for m in MEASURES]
+# PART C - STUDENT-t LOSSES AT EQUAL CAPITAL (thesis, Table 5 and Figure 6)
+# Same design as Part B. Unlike the Pareto distribution, Student-t has a centre and a
+# left tail, like financial data. If the order of the measures is the same, it does not
+# depend on the chosen family but on the heaviness of the tail.
+
+def student_setting(setting):
+    """One setting (n, nu, tau): the same results as pareto_setting."""
+    n, nu, tau = setting
+    rng = np.random.default_rng([int(nu * 10), n, int(tau * 1000), 7])
+    C = t_es(tau, nu)
+    levels = {m: t_level(m, C, nu) for m in MEASURES}
+    widths = true_widths(rng, n, C, levels, student_draw(nu))
+    return [dict(nu=nu, n=n, level=tau, capital=C, measure=m, param=levels[m],
+                 true_rel_width=widths[m], obs_above=n * student_t.sf(C, nu))
+            for m in MEASURES]
 
 
-def part_c(grid):
-    """Prints the coverage of the bootstrap interval next to that of the asymptotic interval."""
-    banner(f"PART C - BOOTSTRAP COVERAGE, {BOOT_R} samples x {BOOT_B} resamples")
-    keys = ["alpha", "n", "level"]
-    res = run_missing("sim_bootstrap.csv", keys, BOOT_SETTINGS, bootstrap_setting)
-    merged = res.merge(grid, on=keys + ["measure"])
-    for column, title in (("formula_coverage", "asymptotic interval"),
-                          ("boot_coverage", "bootstrap interval")):
-        print(f"\ncoverage of the {title}:")
-        print(merged.pivot(index=keys, columns="measure", values=column)[MEASURES]
-              .map(lambda v: f"{v:.0%}").to_string())
+def part_c():
+    """Computes (or loads) all Student-t settings and prints the widths."""
+    heading(f"PART C - STUDENT-t LOSSES AT EQUAL CAPITAL, R = {R} (Table 5, Figure 6)")
+    res = run_missing("sim_student.csv", ["n", "nu", "level"],
+                      [(n, nu, tau) for n in NS for nu in STUDENT_NUS for tau in LEVELS],
+                      student_setting)
+    print_widths(res, "nu")
 
 
-# ===========================================================================
-# PART D - VaR INTERVAL: WHICH DENSITY ESTIMATE WORKS? (thesis, Tables 6 and 7)
+# PART D - VaR INTERVAL WITH TWO DENSITY ESTIMATES (thesis, Tables 6 and 7)
 # The variance of the VaR estimator, p(1-p) / f(q)^2, needs the density f at the
-# quantile q. The coverage of the 95% interval is measured with four choices:
+# quantile q. The coverage of the 95% interval is measured with two choices:
 #   paper rule      kernel estimate whose window holds at least 10% of the losses
-#   Silverman       kernel estimate with the usual bandwidth
 #   Hall-Sheather   slope of the empirical quantile function (used in the thesis)
-#   true f          the exact Pareto density, for comparison
-# ===========================================================================
+
 def var_density_setting(setting):
-    """One setting (n, a, tau): coverage of the VaR interval with each of the four densities."""
+    """One setting (n, a, tau): coverage of the VaR interval with both density estimates."""
     n, a, tau = setting
     rng = np.random.default_rng([int(a * 10), n, int(tau * 1000), 11])
     C = pareto_es(tau, a)
     p = pareto_level("VaR", C, a)
-    true_density = a * C ** (-a - 1)
-    hits = {"paper rule": 0, "Silverman": 0, "Hall-Sheather": 0, "true f": 0}
+    hits = {"paper rule": 0, "Hall-Sheather": 0}
     for xs in sorted_samples(rng, n, R, pareto_draw(a)):
         q = var_estimate(xs, p)
-        root = np.sqrt(p * (1 - p) / n)
-        standard_errors = {"paper rule": root / density_paper_rule(xs, q),
-                           "Silverman": root / density_silverman(xs, q),
-                           "Hall-Sheather": var_se_hall_sheather(xs, p),
-                           "true f": root / true_density}
+        standard_errors = {"paper rule": np.sqrt(p * (1 - p) / n) / density_paper_rule(xs, q),
+                           "Hall-Sheather": var_se_hall_sheather(xs, p)}
         for method, se in standard_errors.items():
             hits[method] += abs(q - C) <= Z95 * se
     return [dict(alpha=a, n=n, level=tau, density=method, coverage=h / R)
@@ -420,195 +345,66 @@ def var_density_setting(setting):
 
 def part_d():
     """Prints the coverage by density estimate, tail index, capital level and sample size."""
-    banner(f"PART D - COVERAGE OF THE VaR INTERVAL BY DENSITY ESTIMATE, R = {R} (Tables 6, 7)")
+    heading(f"PART D - COVERAGE OF THE VaR INTERVAL BY DENSITY ESTIMATE, R = {R} (Tables 6, 7)")
     res = run_missing("sim_var_bandwidth.csv", ["n", "alpha", "level"],
                       [(n, a, tau) for n in VAR_NS for a in ALPHAS for tau in VAR_LEVELS],
                       var_density_setting)
-    for method in ("paper rule", "Silverman", "Hall-Sheather", "true f"):
+    for method in ("paper rule", "Hall-Sheather"):
         table = res[res.density == method].pivot(index=["alpha", "level"], columns="n",
                                                  values="coverage")
         print(f"\n{method}: coverage of the 95% interval by sample size n")
         print(table.map(lambda v: f"{v:.1%}").to_string())
-    return res
 
 
-# ===========================================================================
-# PART E - ALL SINGLE ESTIMATES FOR SELECTED SETTINGS (thesis, Table 17)
-# Every estimate is saved, so the whole distribution can be studied. Columns:
-#   ratio    estimate / true capital
-#   z        (estimate - C) / s.e. computed from the sample (VaR: Hall-Sheather)
-#   z_paper  the same, for VaR with the density rule of the paper
-#   z_true   (estimate - C) / s.e. at the true distribution (as in Figures 2 and 5
-#            of Debrauwer et al.); N(0, 1) if the asymptotic theory holds at this n
-# ===========================================================================
-RAW_COLUMNS = ["alpha", "n", "level", "measure", "ratio", "z", "z_paper", "z_true"]
+# PART E - COVERAGE OF THE ASYMPTOTIC INTERVALS (thesis, Table 17)
 
-
-def se_at_true_distribution(name, level, a, n, big):
-    """Asymptotic s.e. for sample size n at the true Pareto distribution; the very
-    large sample `big` stands in for the true distribution."""
-    if name == "VaR":
-        density = a * pareto_quantile(level, a) ** (-a - 1)
-        return np.sqrt(level * (1 - level) / n) / density
-    se = expectile_se(big, level) if name == "Expectile" else \
-        weighted_mean_se(big, WEIGHT[name], level)
-    return se * np.sqrt(len(big) / n)
-
-
-def raw_setting(setting):
-    """One setting (a, n, tau): one row for every sample and measure (columns above)."""
+def coverage_setting(setting):
+    """One setting (a, n, tau): share of the asymptotic 95% intervals of every measure that
+    contain the true capital (VaR: Hall-Sheather)."""
     a, n, tau = setting
     rng = np.random.default_rng([int(a * 10), n, int(tau * 1000), 21])
     C = pareto_es(tau, a)
     levels = {m: pareto_level(m, C, a) for m in MEASURES}
-    big = np.sort(pareto_quantile(np.random.default_rng([int(a * 10), 99]).random(1_000_000), a))
-    se_true = {m: se_at_true_distribution(m, levels[m], a, n, big) for m in MEASURES}
-    rows = []
+    hits = {m: 0 for m in MEASURES}
     for xs in sorted_samples(rng, n, R, pareto_draw(a)):
         for m in MEASURES:
             est, se = estimate_and_se(m, xs, levels[m])
-            se_paper = var_se_paper_rule(xs, levels[m]) if m == "VaR" else se
-            rows.append((a, n, tau, m, est / C, (est - C) / se, (est - C) / se_paper,
-                         (est - C) / se_true[m]))
-    return rows
+            hits[m] += abs(est - C) <= Z95 * se
+    return [dict(alpha=a, n=n, level=tau, measure=m, coverage=hits[m] / R) for m in MEASURES]
 
 
 def part_e():
-    """Table of the bias, standard deviation, RMSE and coverage from the single estimates."""
-    banner(f"PART E - ALL ESTIMATES FOR SELECTED SETTINGS, R = {R} (Table 17)")
-    raw = run_missing("sim_raw_estimates.csv", ["alpha", "n", "level"],
-                      [(a, n, tau) for a in RAW_ALPHAS for n in NS for tau in RAW_LEVELS],
-                      raw_setting, RAW_COLUMNS)
-    g = raw.groupby(["alpha", "n", "level", "measure"])
-
-    def share(column, condition):
-        return g[column].apply(lambda v: np.mean(condition(v)))
-    table = pd.DataFrame({
-        "bias": g.ratio.mean() - 1,
-        "sd": g.ratio.std(),
-        "rmse": g.ratio.apply(lambda r: np.sqrt(np.mean((r - 1) ** 2))),
-        "coverage": share("z", lambda z: np.abs(z) <= Z95),
-        "coverage_paper_rule": share("z_paper", lambda z: np.abs(z) <= Z95),
-        "below_truth": share("ratio", lambda r: r < 1),       # 50% if symmetric
-        "miss_low": share("z_true", lambda z: z < -Z95),      # 2.5% each if normal
-        "miss_high": share("z_true", lambda z: z > Z95)}).reset_index()
-    table["measure"] = pd.Categorical(table.measure, MEASURES, ordered=True)
-    table = table.sort_values(["level", "alpha", "n", "measure"])
-    table.to_csv(OUT / "sim_table_bias_sd_rmse.csv", index=False)
-    print("\ncoverage: asymptotic 95% interval (VaR: Hall-Sheather); bias, sd and rmse of "
-          "estimate / truth")
-    print(table.to_string(index=False, formatters={
-        c: "{:.1%}".format for c in table.columns[4:]}))
-
-    # LaTeX draft of the main columns
-    lines = [r"\begin{tabular}{rrlrrrr}", r"\hline",
-             r"$a$ & $n$ & measure & bias & s.d. & RMSE & coverage \\", r"\hline"]
-    for tau in RAW_LEVELS:
-        lines.append(rf"\multicolumn{{7}}{{l}}{{capital = true ES-{tau * 100:g}}} \\")
-        for _, r in table[table.level == tau].iterrows():
-            lines.append(f"{r.alpha:g} & {int(r.n)} & {r.measure} & {r.bias:+.1%} & "
-                         f"{r.sd:.1%} & {r.rmse:.1%} & {r.coverage:.0%} \\\\".replace("%", r"\%"))
-    lines += [r"\hline", r"\end{tabular}"]
-    (OUT / "sim_table_bias_sd_rmse.tex").write_text("\n".join(lines) + "\n")
+    """Prints the coverage of the intervals of all four measures."""
+    heading(f"PART E - COVERAGE OF THE ASYMPTOTIC 95% INTERVALS, R = {R} (Table 17)")
+    res = run_missing("sim_coverage.csv", ["alpha", "n", "level"],
+                      [(a, n, tau) for a in COVERAGE_ALPHAS for n in NS
+                       for tau in COVERAGE_LEVELS], coverage_setting)
+    table = res.pivot(index=["level", "alpha", "n"], columns="measure", values="coverage")
+    print(table[MEASURES].map(lambda v: f"{v:.0%}").to_string())
 
 
-# ===========================================================================
-# PART F - STUDENT-t LOSSES (thesis, Table 5 and Figure 6)
-# Same design as Part B. Unlike the Pareto distribution, Student-t has a centre and a
-# left tail, like financial data. If the order of the measures is the same, it does not
-# depend on the chosen family but on the heaviness of the tail.
-# ===========================================================================
-def student_setting(setting):
-    """One setting (n, nu, tau): the same results as pareto_setting, and in addition the width
-    predicted by the asymptotic theory at the true distribution."""
-    n, nu, tau = setting
-    rng = np.random.default_rng([int(nu * 10), n, int(tau * 1000), 7])
-    C = t_es(tau, nu)
-    levels = {m: t_level(m, C, nu) for m in MEASURES}
-    est, se = simulate_setting(rng, n, C, levels, student_draw(nu))
-    return [dict(nu=nu, n=n, level=tau, capital=C, measure=m, param=levels[m],
-                 true_rel_width=middle_95(est[m]) / C,
-                 # width predicted by the asymptotic theory, for comparison
-                 theory_rel_width=2 * Z95 * t_asymptotic_sd(m, levels[m], nu) / np.sqrt(n) / C,
-                 bias=est[m].mean() / C - 1,
-                 formula_coverage=np.mean(np.abs(est[m] - C) <= Z95 * se[m]),
-                 obs_above=n * student_t.sf(C, nu)) for m in MEASURES]
-
-
-def pareto_limit_ratios(a):
-    """Ratios of the asymptotic widths at equal capital for a pure power tail with
-    index a, far in the tail: (ES / VaR, expectile / ES)."""
-    es_var = np.sqrt(2 * (a - 1) / (a - 2) * ((a - 1) / a) ** a)
-    return es_var, (a / (a - 1)) ** (a / 2)
-
-
-def part_f():
-    """Prints and saves the widths for Student-t losses and compares their ratios with theory."""
-    banner(f"PART F - STUDENT-t LOSSES AT EQUAL CAPITAL, R = {R} (Table 5, Figure 6)")
-    res = run_missing("sim_student.csv", ["n", "nu", "level"],
-                      [(n, nu, tau) for n in NS for nu in STUDENT_NUS for tau in LEVELS],
-                      student_setting)
-    print_widths(res, "nu")
-
-    # --- the main widths as a LaTeX draft
-    show = res[(res.n >= 1000) & res.level.isin([0.90, 0.975, 0.99])]
-    widths = show.pivot(index=["nu", "n", "level"], columns="measure",
-                        values="true_rel_width")[MEASURES].reset_index()
-    widths = widths.sort_values(["nu", "n", "level"], ascending=[False, True, True])
-    latex_table(widths, OUT / "sim_student_widths.tex",
-                "True relative width of the 95\\% interval "
-                "at equal capital, Student-t losses", "tab:sim-student",
-                fmt={**{m: "{:.1%}".format for m in MEASURES}, "nu": "{:g}".format,
-                     "n": "{:.0f}".format, "level": "{:g}".format})
-
-    # --- ratios of the widths: simulation, asymptotic formula, limit for a pure power tail
-    n = int(res.n.max())
-    rows = []
-    for (nu, tau), s in res[(res.n == n) & res.level.isin([0.90, 0.975, 0.99])].groupby(
-            ["nu", "level"]):
-        s = s.set_index("measure")
-        row = {"nu": f"{nu:g}", "Capital": f"ES-{tau * 100:g}"}
-        for (top, bottom), limit in zip((("ES", "VaR"), ("Expectile", "ES")),
-                                        pareto_limit_ratios(nu)):
-            for column, label in (("true_rel_width", "sim."), ("theory_rel_width", "formula")):
-                row[f"{top}/{bottom} {label}"] = f"{s[column][top] / s[column][bottom]:.2f}"
-            row[f"{top}/{bottom} limit"] = f"{limit:.2f}"
-        rows.append(row)
-    ratios = pd.DataFrame(rows)
-    print(f"\nratios of the widths, n = {n}: simulated / asymptotic formula / "
-          "limit far in the tail")
-    print(ratios.to_string(index=False))
-    latex_table(ratios, OUT / "sim_student_ratios.tex", f"Width ratios at equal capital, "
-                f"Student-t, n = {n}: simulation, asymptotic formula at the true distribution, "
-                "and the limit for a Pareto tail (ES/VaR below 1: ES more precise)",
-                "tab:sim-student-ratio")
-
-
-# ===========================================================================
 # CHECK THAT THE SAVED RESULTS CAN BE REPRODUCED (python simulation.py --verify)
-# ===========================================================================
+
 def verify():
     """Recomputes a few settings of every part and compares them with the saved files."""
-    banner("VERIFY - recomputed settings against the saved files")
+    heading("VERIFY - recomputed settings against the saved files")
     checks = [("A", "sim_dz_table1.csv", ["n", "nu", "p"], dz_setting,
-               [(300, 2.5, 0.99), (1000, 5.0, 0.90)], None),
+               [(300, 2.5, 0.99), (1000, 5.0, 0.90)]),
               ("B", "sim_grid.csv", ["n", "alpha", "level"], pareto_setting,
-               [(200, 4.0, 0.90), (200, 2.0, 0.99), (1000, 3.0, 0.95)], None),
-              ("C", "sim_bootstrap.csv", ["alpha", "n", "level"], bootstrap_setting,
-               [(3.0, 200, 0.90)], None),
+               [(200, 4.0, 0.90), (200, 2.0, 0.99), (1000, 3.0, 0.95)]),
+              ("C", "sim_student.csv", ["n", "nu", "level"], student_setting,
+               [(200, 4.0, 0.975), (1000, 3.0, 0.90)]),
               ("D", "sim_var_bandwidth.csv", ["n", "alpha", "level"], var_density_setting,
-               [(200, 3.0, 0.90), (1000, 2.2, 0.95)], None),
-              ("E", "sim_raw_estimates.csv", ["alpha", "n", "level"], raw_setting,
-               [(4.0, 200, 0.90)], RAW_COLUMNS),
-              ("F", "sim_student.csv", ["n", "nu", "level"], student_setting,
-               [(200, 4.0, 0.975), (1000, 3.0, 0.90)], None)]
+               [(200, 3.0, 0.90), (1000, 2.2, 0.95)]),
+              ("E", "sim_coverage.csv", ["alpha", "n", "level"], coverage_setting,
+               [(4.0, 200, 0.90)])]
     all_equal = True
-    for part, file, keys, worker, settings, columns in checks:
+    for part, file, keys, worker, settings in checks:
         saved = pd.read_csv(HERE / file)
         with ProcessPoolExecutor(WORKERS) as pool:
             results = list(pool.map(worker, settings))
         for setting, rows in zip(settings, results):
-            new = pd.DataFrame(rows, columns=columns).select_dtypes("number")
+            new = pd.DataFrame(rows).select_dtypes("number")
             chosen = np.all([np.isclose(saved[k], v) for k, v in zip(keys, setting)], axis=0)
             old = saved.loc[chosen, new.columns]
             difference = np.abs(new.to_numpy() - old.to_numpy()).max()
@@ -621,20 +417,17 @@ def verify():
 
 
 def main():
-    """Runs Parts A to F in order."""
+    """Runs Parts A to E in order."""
     part_a()
-    grid = part_b()
-    part_c(grid)
+    part_b()
+    part_c()
     part_d()
     part_e()
-    part_f()
-    banner("DONE - now run simulation_figures.py to draw the figures")
 
 
 if __name__ == "__main__":
     if "--verify" in sys.argv:
         verify()
     else:
-        OUT.mkdir(exist_ok=True)
-        with log_to(OUT / "simulation_output.txt"):
+        with log_to(HERE / "simulation_output.txt"):
             main()

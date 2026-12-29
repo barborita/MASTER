@@ -1,51 +1,28 @@
 
-==============================================================================
-PART 1 - REPLICATION, paper's Table 6 (1980-2023, billions of 2023 USD)
-==============================================================================
-Type                n (ours)  n (paper)   $bn (ours)  $bn (paper)
-Drought                   31         30        351.9        334.8
-Flooding                  44         41        195.9        190.2
-Freeze                     9          9         36.3         36.0
-Severe Storm             186        177        453.7        423.1
-Tropical Cyclone          62         60       1378.2       1359.0
-Wildfire                  22         21        142.0        135.5
-Winter Storm              22         22         97.8         97.1
-All                      376        360       2655.8       2575.7
-The final NOAA archive contains events added or revised after the paper's
-snapshot, so the counts are slightly higher.
 
-==============================================================================
-PART 1 - REPLICATION, paper's Table 7: ES of severe storms (n = 186)
-==============================================================================
-   tau      e^L     e^LM      e^M    paper
-  0.85     5.59     5.74     5.72     5.73
-  0.95     8.17     8.59     8.87     9.21
+PART 1 - REPLICATION OF THE PAPER, severe storms 1980-2023, $bn, 2023 (Table 11)
+number of storms: 186 here, 177 in the paper
 
-==============================================================================
-PART 1 - REPLICATION, paper's Table 8: 95% intervals
-==============================================================================
-measure     tau     est   interval (ours)  interval (paper)  rel. width
-ES         0.85    5.74      [4.44, 7.05]      [4.35, 7.12]        45%
-Q25        0.85    4.07      [3.50, 4.64]      [3.39, 4.55]        28%
-ES         0.95    8.59     [5.52, 11.65]     [6.04, 12.37]        71%
-Q25        0.95    5.74      [4.53, 6.95]      [4.51, 6.97]        42%
+ES at tau = 0.85: 5.72 (paper 5.73)
+ES at tau = 0.95: 8.87 (paper 9.21)
 
-==============================================================================
-OWN ANALYSIS: severe storms 1980-2024, n = 203, $bn, 2024
-==============================================================================
-mean 2.53, median 1.89, largest 14.31
+95% interval     tau              here             paper
+ES              0.85      [4.44, 7.05]      [4.35, 7.12]
+Q25             0.85      [3.50, 4.64]      [3.39, 4.55]
+ES              0.95     [5.52, 11.65]     [6.04, 12.37]
+Q25             0.95      [4.53, 6.95]      [4.51, 6.97]
 
-==============================================================================
+
 PART 2 - ARE STORM LOSSES I.I.D. OVER TIME? (n = 203)
-==============================================================================
+
+mean 2.53, median 1.89, largest 14.31 ($bn, 2024)
 continuity: 202 distinct values out of 203
 KPSS (H0: stationary):            stat = 0.085, p = 0.10 (i.e. p >= 0.10), lags = 0
 Ljung-Box (H0: no autocorrelation):
   lag  5: Q = 2.65, p = 0.75
   lag 10: Q = 7.10, p = 0.72
   lag 20: Q = 11.60, p = 0.93
-Mann-Kendall (H0: no trend):      tau = 0.057, Z = 1.20, p = 0.23
-  check with scipy.stats.kendalltau: tau = 0.057, p = 0.23
+Mann-Kendall (H0: no trend):      Z = 1.20, p = 0.23
 Levene (H0: equal spread of the log loss across decades): W = 1.72, p = 0.15
 
 Storms per decade, median and 90% quantile of the loss ($bn, 2024); 2020 = 2020-2024 only:
@@ -57,106 +34,35 @@ decade
 2010       78    1.88  4.37
 2020       71    2.00  4.46
 
-==============================================================================
-PART 3 - THE FOUR MEASURES AT THE SAME LEVEL (capital differs)
-==============================================================================
- level     measure   capital  losses above
-  0.85         VaR      3.77            30
-  0.85          ES      5.96             8
-  0.85   Extremile      4.49            17
-  0.85   Expectile      3.94            25
-  0.95         VaR      5.63            10
-  0.95          ES      8.94             4
-  0.95   Extremile      6.90             5
-  0.95   Expectile      5.54            10
 
-Basel level on 203 storms: VaR-99 = 13.42, while the three largest storms are 14.31, 13.45, 12.74:
-VaR-99 is almost the second largest storm, so this sample is too small for it.
+PART 3 - RELATIVE WIDTH AT EQUAL CAPITAL: bootstrap, B = 5000 (Table 4)
 
-==============================================================================
-PART 4 - RELATIVE WIDTH AT EQUAL CAPITAL: bootstrap, B = 5000 (thesis, Table 4)
-==============================================================================
-measure  capital  storms above C    VaR    ES Extremile Expectile
-level                                                            
-0.50        3.59              32    30%   27%       28%       31%
-0.60        3.99              24    28%   30%       31%       35%
-0.70        4.52              17    36%   32%       35%       40%
-0.80        5.35              13    34%   38%       40%       49%
-0.82        5.57              10    37%   40%       41%       51%
-0.85        5.96               8   53%*  43%*      43%*      55%*
-0.90        6.93               5  111%*  50%*      48%*      58%*
-0.95        8.94               4   87%*  63%*      53%*      56%*
-* = fewer than 10 storms above the capital: not used (thesis, Section 3.6)
+measure  capital  storms above C  VaR   ES Extremile Expectile
+level                                                         
+0.50        3.59              32  30%  27%       28%       31%
+0.60        3.99              24  28%  30%       31%       35%
+0.70        4.52              17  36%  32%       35%       40%
+0.80        5.35              13  34%  38%       40%       49%
+0.82        5.57              10  37%  40%       41%       51%
 
-==============================================================================
-PART 4 - RELATIVE WIDTH AT EQUAL CAPITAL: asymptotic formula (in brackets: formula / bootstrap)
-==============================================================================
-measure  capital  storms above C          VaR           ES    Extremile    Expectile
-level                                                                               
-0.50        3.59              32   26% (0.86)   28% (1.02)   29% (1.02)   31% (1.01)
-0.60        3.99              24   27% (0.95)   30% (1.02)   31% (1.01)   36% (1.03)
-0.70        4.52              17   25% (0.71)   33% (1.01)   35% (1.01)   42% (1.05)
-0.80        5.35              13   25% (0.74)   38% (1.01)   40% (1.00)   48% (0.97)
-0.82        5.57              10   23% (0.61)   40% (1.00)   41% (1.00)   54% (1.06)
-0.85        5.96               8  20% (0.38)*  42% (0.99)*  43% (1.00)*  59% (1.08)*
-0.90        6.93               5  15% (0.13)*  50% (1.00)*  48% (0.99)*  68% (1.18)*
-0.95        8.94               4  14% (0.16)*  65% (1.02)*  51% (0.97)*  57% (1.02)*
-* = fewer than 10 storms above the capital: not used (thesis, Section 3.6)
-ratio < 1 for VaR: the density rule of the paper makes the interval too narrow
 
-==============================================================================
-PART 5 - THE LEVEL OF EACH MEASURE AT THE SAME CAPITAL
-==============================================================================
-measure  capital    VaR    ES  Extremile  Expectile
-level                                              
-0.50       3.591  0.840  0.50      0.751      0.801
-0.60       3.986  0.878  0.60      0.802      0.856
-0.70       4.515  0.913  0.70      0.852      0.903
-0.80       5.348  0.935  0.80      0.902      0.944
-0.85       5.961  0.957  0.85      0.926      0.960
-0.90       6.926  0.974  0.90      0.950      0.974
-0.95       8.942  0.978  0.95      0.976      0.988
+PART 3 - RELATIVE WIDTH AT EQUAL CAPITAL: asymptotic formula (VaR: density rule of the paper)
 
-==============================================================================
-PART 6 - TEST ON SIMULATED PARETO DATA: n = 200, 2000 samples
-==============================================================================
+measure  capital  storms above C  VaR   ES Extremile Expectile
+level                                                         
+0.50        3.59              32  26%  28%       29%       31%
+0.60        3.99              24  27%  30%       31%       36%
+0.70        4.52              17  25%  33%       35%       42%
+0.80        5.35              13  25%  38%       40%       48%
+0.82        5.57              10  23%  40%       41%       54%
+largest reliable capital: 5.57 (at least 10 storms above it, Section 3.6)
 
-Pareto tail index a = 4.0, capital = true ES-0.80 = 1.994
-measure      level    bias  true sd  formula(true F)  formula(sample)
-VaR          0.937    1.2%    0.140             0.97             0.60
-ES           0.800   -0.1%    0.137             0.97             0.90
-Extremile    0.901   -0.3%    0.150             0.97             0.85
-Expectile    0.944    0.2%    0.191             0.92             0.83
 
-Pareto tail index a = 4.0, capital = true ES-0.90 = 2.371
-measure      level    bias  true sd  formula(true F)  formula(sample)
-VaR          0.968    2.6%    0.253             0.92             0.31
-ES           0.900   -0.5%    0.223             1.02             0.88
-Extremile    0.950   -1.0%    0.240             1.06             0.81
-Expectile    0.977   -0.2%    0.326             0.99             0.81
+PART 3 - LEVELS THAT GIVE THE CAPITAL ES_0.80 (Table 3)
 
-Pareto tail index a = 3.0, capital = true ES-0.80 = 2.565
-measure      level    bias  true sd  formula(true F)  formula(sample)
-VaR          0.941    2.2%    0.257             0.94             0.50
-ES           0.800    0.3%    0.281             0.89             0.83
-Extremile    0.898    0.1%    0.321             0.87             0.77
-Expectile    0.938    1.2%    0.482             0.71             0.66
+VaR 0.935, ES 0.800, Extremile 0.902, Expectile 0.944
+extremile: expected maximum of r = 6.7 losses
+expectile: delta / (1 - delta) = 17
 
-Pareto tail index a = 3.0, capital = true ES-0.90 = 3.232
-measure      level    bias  true sd  formula(true F)  formula(sample)
-VaR          0.970    4.0%    0.495             0.88             0.24
-ES           0.900   -0.5%    0.509             0.88             0.76
-Extremile    0.949   -1.1%    0.582             0.87             0.67
-Expectile    0.974    0.7%    1.023             0.63             0.54
-
-VaR uses the paper's density rule here: its interval is far too narrow.
-
-==============================================================================
-FIGURES
-==============================================================================
-saved sweep_bootstrap.pdf and .png
-saved graphs_lt/sweep_bootstrap_lt.pdf and .png
-saved sweep_formula.pdf and .png
-saved graphs_lt/sweep_formula_lt.pdf and .png
-saved weight_shapes.pdf and .png
-saved graphs_lt/weight_shapes_lt.pdf and .png
+VaR at the Basel level 0.99: 13.42; the two largest storms: 14.31 and 13.45
+saved graphs_lt/sweep_bootstrap_lt.png

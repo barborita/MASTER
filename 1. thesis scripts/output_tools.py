@@ -1,8 +1,8 @@
 """
-OUTPUT TOOLS: folders, figure style, saving figures and tables, log files
-=========================================================================
-Nothing here affects the numbers. The functions are shared by all scripts, so
-that every figure and table looks the same.
+OUTPUT TOOLS: folders, figure style, saving of figures and printed results
+
+Nothing here affects the numbers. The functions are shared by all scripts, so that
+all figures look the same. The text in the figures is Lithuanian, as in the thesis.
 """
 
 import contextlib
@@ -11,21 +11,22 @@ import sys
 from pathlib import Path
 
 import matplotlib as mpl
-from lt_figures import save_lithuanian
 
-# ---- folders of the repository --------------------------------------------
+mpl.use("Agg")                                           # draw to files, no window needed
+
+# Folders of the repository
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "0. data"
 RESULTS = ROOT / "2. results"
 SIMULATION = ROOT / "3. simulation"
-GRAPHS_LT = ROOT / "graphs_lt"                            # figures with Lithuanian text
+GRAPHS = ROOT / "graphs_lt"                              # the figures of the thesis
 
 STORM_CSV = DATA / "events-US-1980-2024-Q4.csv"          # NOAA billion-dollar disasters
 SP500_CSV = DATA / "sp500_daily_2000_2026Q3.csv"         # S&P 500 closing prices
 SP500_CSV_2024 = DATA / "sp500_daily_2000_2024.csv"      # the same, only until end of 2024
 RESIDUALS_CSV = RESULTS / "sp500" / "sp500_garch_residuals.csv"  # from financial_analysis.py
 
-# ---- Vilnius University colours -------------------------------------------
+# Vilnius University colours
 VU_BURGUNDY, VU_PINK = "#78003F", "#E64164"
 VU_DARK_GREY, VU_LIGHT_GREY, VU_MID_GREY = "#414141", "#DCDCDC", "#8C8C8C"
 # colour + marker of each measure (the markers also work in black-and-white print)
@@ -33,6 +34,8 @@ LOOK = {"VaR": dict(color=VU_MID_GREY, marker="D"),
         "ES": dict(color=VU_BURGUNDY, marker="o"),
         "Extremile": dict(color=VU_PINK, marker="s"),
         "Expectile": dict(color=VU_DARK_GREY, marker="v")}
+# Lithuanian names of the measures in the figures
+NAME_LT = {"VaR": "VaR", "ES": "ES", "Extremile": "Ekstremilis", "Expectile": "Ekspektilis"}
 
 
 def apply_style(**changes):
@@ -56,8 +59,7 @@ PAGE_STYLE = {
     "lines.markersize": 4.5, "axes.linewidth": 0.6, "axes.edgecolor": VU_DARK_GREY,
     "grid.linewidth": 0.5, "hatch.linewidth": 0.6, "savefig.bbox": None,
     "mathtext.fontset": "custom", "mathtext.rm": "sans", "mathtext.it": "sans:italic",
-    "mathtext.bf": "sans:bold", "mathtext.cal": "sans", "mathtext.sf": "sans",
-    "pdf.fonttype": 42}
+    "mathtext.bf": "sans:bold", "mathtext.cal": "sans", "mathtext.sf": "sans"}
 
 
 def lt_number(value, digits=2):
@@ -65,45 +67,26 @@ def lt_number(value, digits=2):
     return f"{value:.{digits}f}".replace(".", ",")
 
 
+def lt_short(value):
+    """Shortest form of a number, with a decimal comma (0.975 -> 0,975)."""
+    return f"{value:g}".replace(".", ",")
+
+
 def figure_title(fig, text):
     """Bold title above the whole figure."""
     fig.suptitle(text, color=VU_BURGUNDY, fontweight="bold")
 
 
-def save_figure(fig, folder, name, lithuanian=True):
-    """Save as folder/name.pdf and .png (English) and, unless lithuanian=False,
-    a translated copy as graphs_lt/name_lt.pdf and .png (used in the thesis)."""
-    for ext in ("pdf", "png"):
-        fig.savefig(folder / f"{name}.{ext}", dpi=300)
-    print(f"saved {name}.pdf and .png")
-    if lithuanian:
-        save_lithuanian(fig, name)
+def save_figure(fig, name):
+    """Save the figure as graphs_lt/name.png, the file used in the thesis."""
+    GRAPHS.mkdir(exist_ok=True)
+    fig.savefig(GRAPHS / f"{name}.png", dpi=300)
+    print(f"saved graphs_lt/{name}.png")
 
 
-def latex_table(df, path, caption, label, fmt=None):
-    """Save a DataFrame as a LaTeX table (English draft; the tables in the thesis
-    are the same numbers with Lithuanian text). fmt: {column: formatting function}."""
-    fmt = fmt or {}
-    columns = "|" + "|".join("l" if i == 0 else "c" for i in range(len(df.columns))) + "|"
-
-    def esc(s):
-        """Puts a backslash before the special characters of LaTeX."""
-        for char in "%_$&":
-            s = str(s).replace(char, "\\" + char)
-        return s
-    lines = [r"\begin{table}[H]", r"    \centering", f"    \\caption{{{caption}}}",
-             f"    \\begin{{tabular}}{{{columns}}}", r"        \hline",
-             "        " + " & ".join(esc(c) for c in df.columns) + r" \\", r"        \hline"]
-    for _, row in df.iterrows():
-        cells = [esc(fmt[c](v)) if c in fmt else esc(v) for c, v in row.items()]
-        lines += ["        " + " & ".join(cells) + r" \\", r"        \hline"]
-    lines += [r"    \end{tabular}", f"    \\label{{{label}}}", r"\end{table}"]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def banner(text, width=78):
+def heading(text):
     """Print a section heading."""
-    print("\n" + "=" * width + f"\n{text}\n" + "=" * width)
+    print(f"\n\n{text}\n")
 
 
 class _Tee(io.TextIOBase):
@@ -125,5 +108,6 @@ class _Tee(io.TextIOBase):
 @contextlib.contextmanager
 def log_to(path):
     """Inside `with log_to(file):` everything printed is also saved to the file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f, contextlib.redirect_stdout(_Tee(sys.stdout, f)):
         yield

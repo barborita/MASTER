@@ -1,6 +1,5 @@
 """
 CHECKS: numbers quoted in the text of the thesis that no table shows
-====================================================================
 The other scripts produce the tables and figures. This script computes the remaining
 numbers that appear only in sentences, so that every number in the thesis can be
 traced to code. Each block says where in the thesis the number is used.
@@ -11,7 +10,6 @@ traced to code. Each block says where in the thesis the number is used.
   D  Limit of the VaR coverage and distance to the simulation         Section 6.3
   E  GARCH model: standard errors, half-life, constant mean           Appendix 3
   F  Tail index of the residuals before and after 2013                Chapter 8
-  G  Results without the COVID period                                 (extra check)
 
 Run last: needs the results of storm_analysis.py, financial_analysis.py, simulation.py
 and var_coverage_limit.py. Output: 2. results/checks/checks_output.txt
@@ -22,14 +20,13 @@ import numpy as np
 import pandas as pd
 from statsmodels.stats.diagnostic import acorr_ljungbox
 
-from financial_analysis import REPORT_LEVELS, fit_garch, load_losses, relative_width
-from output_tools import (RESIDUALS_CSV, RESULTS, SIMULATION, SP500_CSV, SP500_CSV_2024, banner,
+from financial_analysis import fit_garch, load_losses
+from output_tools import (RESIDUALS_CSV, RESULTS, SIMULATION, SP500_CSV, SP500_CSV_2024, heading,
                           log_to)
-from risk_measures import MEASURES, MIN_TAIL_OBS, estimate, hill, match_level
+from risk_measures import MEASURES, MIN_TAIL_OBS, hill
 
 OUT = RESULTS / "checks"
 TIE = 1.05                                   # widths with a ratio below 1.05 count as equal
-COVID = ("2020-02-19", "2020-06-30")         # crash and rebound, removed in block G
 
 
 def load_simulation():
@@ -51,7 +48,7 @@ def value_range(x):
 def block_a(sim):
     """How often each measure is the most precise, counted over the reliable settings (at
     least 10 losses expected above the capital)."""
-    banner("A  SIMULATION: COUNTS OVER ALL SETTINGS (Section 6.2)")
+    heading("A  SIMULATION: COUNTS OVER ALL SETTINGS (Section 6.2)")
     ok = sim[sim.obs_above >= MIN_TAIL_OBS]
     print(f"settings: {len(sim)} in total, {len(ok)} reliable "
           f"({(ok.family == 'Pareto').sum()} Pareto, {(ok.family == 'Student-t').sum()} Student-t)")
@@ -70,7 +67,7 @@ def block_a(sim):
 def block_b(sim):
     """Smallest and largest ratio of the expectile width to the ES width in each part of the
     thesis (last column of Table 10). Above 1 the expectile is less precise than ES."""
-    banner("B  WIDTH OF THE EXPECTILE / WIDTH OF ES (Table 10)")
+    heading("B  WIDTH OF THE EXPECTILE / WIDTH OF ES (Table 10)")
     storms = pd.read_csv(RESULTS / "storms" / "capital_sweep.csv")
     storms = storms[storms.reliable].pivot(index="level", columns="measure",
                                            values="rel_width_boot")
@@ -87,7 +84,7 @@ def block_b(sim):
 
 def block_c():
     """Compares ES with the best measure over all 39 capital values of the S&P 500 analysis."""
-    banner("C  S&P 500 RESIDUALS, ALL 39 CAPITAL LEVELS (Section 7.5)")
+    heading("C  S&P 500 RESIDUALS, ALL 39 CAPITAL LEVELS (Section 7.5)")
     sweep = pd.read_csv(RESULTS / "sp500" / "fin_sweep.csv")
     formula = sweep.pivot(index="level", columns="measure", values="rel_width_formula")
     boot = sweep.pivot(index="level", columns="measure", values="rel_width_boot")
@@ -102,7 +99,7 @@ def block_c():
 def block_d():
     """Summarises Table 7: range of the limits of Theorem 4.1, how many times the density is
     overestimated, and the largest distance between the limit and the simulation."""
-    banner("D  VaR INTERVAL WITH THE PAPER'S DENSITY RULE (Section 6.3, Table 7)")
+    heading("D  VaR INTERVAL WITH THE PAPER'S DENSITY RULE (Section 6.3, Table 7)")
     t = pd.read_csv(SIMULATION / "var_coverage_limit.csv")
     simulated = t[[c for c in t.columns if c.startswith("n=")]]
     diff = simulated.sub(t["limit"], axis=0).abs()
@@ -118,7 +115,7 @@ def block_d():
 def block_e(loss):
     """GARCH model: robust against classical standard errors, half-life of a volatility shock
     ln(0.5) / ln(alpha_1 + beta_1), and the residuals of a model without the AR(1) term."""
-    banner("E  GARCH MODEL (Appendix 3)")
+    heading("E  GARCH MODEL (Appendix 3)")
     for dist, label in (("t", "Student-t"), ("normal", "normal")):
         robust = fit_garch(loss, dist=dist).std_err
         classical = fit_garch(loss, dist=dist, robust=False).std_err
@@ -137,30 +134,10 @@ def block_e(loss):
 
 def block_f(z):
     """Is the tail of the residuals equally heavy in the first and the second half of the data?"""
-    banner("F  TAIL INDEX OF THE RESIDUALS BY PERIOD, HILL ESTIMATE WITH k = 100 (Chapter 8)")
+    heading("F  TAIL INDEX OF THE RESIDUALS BY PERIOD, HILL ESTIMATE WITH k = 100 (Chapter 8)")
     for first, last in (("2000", "2012"), ("2013", "2026")):
         part = z[first:last]
         print(f"{first}-{last}: n = {len(part)}, tail index {hill(np.sort(part), 100):.1f}")
-
-
-def block_g(z):
-    """Repeats the comparison at equal capital without the days of the COVID crash."""
-    banner(f"G  WIDTHS WITHOUT THE COVID PERIOD, {COVID[0]} to {COVID[1]} (extra check)")
-    rows = []
-    without = z.drop(z[COVID[0]:COVID[1]].index)
-    for label, series in (("full sample", z), ("without COVID", without)):
-        xs = np.sort(series)
-        for tau in REPORT_LEVELS:
-            C = estimate("ES", xs, tau)
-            for m in MEASURES:
-                level = tau if m == "ES" else match_level(m, xs, C)
-                rows.append((label, tau, m, 100 * relative_width(m, xs, level, C)))
-    table = pd.DataFrame(rows, columns=["sample", "level", "measure", "width"]).pivot(
-        index="level", columns=["sample", "measure"], values="width")
-    print("relative width of the asymptotic interval, %:")
-    print(table.round(1).to_string())
-    change = (table["without COVID"] - table["full sample"]).abs().max().max()
-    print(f"largest change: {change:.2f} percentage points")
 
 
 def main():
@@ -174,7 +151,6 @@ def main():
     block_d()
     block_e(loss)
     block_f(z)
-    block_g(z)
 
 
 if __name__ == "__main__":

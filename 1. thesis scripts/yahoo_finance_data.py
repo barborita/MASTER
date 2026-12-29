@@ -1,6 +1,5 @@
 """
 DOWNLOAD OF THE S&P 500 DATA (thesis, Section 7.1)
-==================================================
 Downloads the daily closing prices of the S&P 500 index from Yahoo Finance and saves
 them as 0. data/sp500_daily_2000_2026Q3.csv. The date of the download is written to
 0. data/sp500_download_info.txt.
