@@ -13,21 +13,24 @@ PART 1 - DATA: S&P 500 daily losses in % (positive = the index fell)
                      Largest gain (%)        11.0 (2008-10-13)
 Days beyond 4 s.d. (normal: expected)                 44 (0.4)
 saved fin_overview.pdf and .png
-saved graphs_lt/fin_overview_lt.pdf and .png (Lithuanian)
+saved graphs_lt/fin_overview_lt.pdf and .png
 
 ==============================================================================
 PART 2 - AR(1)-GARCH(1,1) with Student-t innovations
 ==============================================================================
                 Parameter Estimate Std. error t-statistic
-             c (constant)  -0.0836     0.0092        -9.1
-              phi (AR(1))  -0.0538     0.0117        -4.6
+         phi_0 (constant)  -0.0836     0.0092        -9.1
+            phi_1 (AR(1))  -0.0538     0.0117        -4.6
                     omega   0.0154     0.0031         4.9
-             alpha (ARCH)   0.1218     0.0107        11.4
-             beta (GARCH)   0.8734     0.0102        85.4
+           alpha_1 (ARCH)   0.1218     0.0107        11.4
+           beta_1 (GARCH)   0.8734     0.0102        85.4
 nu (t degrees of freedom)   6.1965     0.4755        13.0
-persistence alpha + beta = 0.9951 (half-life of a volatility shock: 142 days)
 log-likelihood -9059.5, AIC 18131.1, BIC 18172.0
-saved sp500_garch_residuals.csv (loss, sigma, standardised residual z)
+persistence alpha_1 + beta_1 = 0.9951, half of a volatility shock is gone after 142 trading days
+volatility sigma_t: from 0.39% to 6.82% (2020-03-17), median 0.90%
+
+forecast for the day after 2026-09-30: mu = -0.097%, sigma = 0.702%
+ES_0.975 of the residuals = 2.966  ->  capital = 1.99% of the portfolio, 95% interval [1.87%, 2.10%]
 
 ==============================================================================
 PART 3 - DIAGNOSTICS: is Z approximately i.i.d.?
@@ -49,32 +52,41 @@ Jarque-Bera: loss 32088 (p = 0), Z 1530 (p = 0)  -> non-normal, as expected
 Hill tail index of the loss tail of Z: k = 50: 4.24, k = 100: 4.26, k = 200: 3.91, k = 300: 3.50, k = 500: 3.00
 for comparison: Student-t fitted in the GARCH, nu = 6.20 (tail index = nu)
 saved fin_hill.pdf and .png
-saved graphs_lt/fin_hill_lt.pdf and .png (Lithuanian)
+saved graphs_lt/fin_hill_lt.pdf and .png
 saved fin_garch_diagnostics.pdf and .png
-saved graphs_lt/fin_garch_diagnostics_lt.pdf and .png (Lithuanian)
+saved graphs_lt/fin_garch_diagnostics_lt.pdf and .png
 
 ==============================================================================
-PART 4 - MATCHED CAPITAL ON THE RESIDUALS (n = 6724), B = 5000 bootstrap resamples
+PART 4 - EQUAL CAPITAL ON THE RESIDUALS (n = 6724, B = 5000 bootstrap resamples)
 ==============================================================================
-MAIN: asymptotic-formula relative width at matched capital (VaR: Hall-Sheather; capital in units of sigma_t):
-measure capital    VaR     ES Extremile Expectile
-level                                            
-0.800     1.517  0.069  0.069     0.071     0.084
-0.900     2.001  0.088  0.073     0.078     0.098
-0.950     2.479  0.095  0.088     0.094     0.129
-0.975     2.966  0.162  0.112     0.117     0.177
-0.990     3.680  0.221  0.160     0.157     0.213
+levels that give the same capital (Table 23):
+measure  capital     VaR     ES  Extremile  Expectile  obs. above C
+level                                                              
+0.800     1.5167  0.9260  0.800     0.9094     0.9671           497
+0.900     2.0013  0.9629  0.900     0.9542     0.9872           249
+0.950     2.4787  0.9827  0.950     0.9768     0.9946           116
+0.975     2.9656  0.9921  0.975     0.9882     0.9975            53
+0.990     3.6805  0.9962  0.990     0.9953     0.9991            25
 
-CHECK: bootstrap relative width:
+MAIN: relative width of the asymptotic interval (Table 8):
 measure    VaR     ES Extremile Expectile
 level                                    
-0.800    0.076  0.069     0.071     0.084
-0.900    0.090  0.073     0.078     0.098
-0.950    0.090  0.089     0.095     0.127
-0.975    0.146  0.112     0.116     0.171
-0.990    0.176  0.159     0.158     0.216
+0.800     6.9%   6.9%      7.1%      8.4%
+0.900     8.8%   7.3%      7.8%      9.8%
+0.950     9.5%   8.8%      9.4%     12.9%
+0.975    16.2%  11.2%     11.7%     17.7%
+0.990    22.1%  16.0%     15.7%     21.3%
 
-formula / bootstrap width (VaR: Hall-Sheather):
+CHECK: relative width of the bootstrap interval (Table 24):
+measure    VaR     ES Extremile Expectile
+level                                    
+0.800     7.6%   6.9%      7.1%      8.4%
+0.900     9.0%   7.3%      7.8%      9.8%
+0.950     9.0%   8.9%      9.5%     12.7%
+0.975    14.6%  11.2%     11.6%     17.1%
+0.990    17.6%  15.9%     15.8%     21.6%
+
+asymptotic width / bootstrap width (Table 24, in brackets):
 measure   VaR    ES Extremile Expectile
 level                                  
 0.800    0.91  1.00      1.00      1.01
@@ -82,20 +94,20 @@ level
 0.950    1.06  0.99      0.99      1.02
 0.975    1.11  1.00      1.00      1.04
 0.990    1.25  1.01      1.00      0.99
-over all 39 levels, formula / bootstrap: VaR 0.87-1.25, ES 0.98-1.01, Extremile 0.99-1.01, Expectile 0.97-1.04
+over all 39 levels: VaR 0.87-1.25, ES 0.98-1.01, Extremile 0.99-1.01, Expectile 0.97-1.04
 
-VaR formula with the paper's density rule / bootstrap: ES-80: 0.89, ES-90: 0.60, ES-95: 0.39, ES-97.5: 0.15, ES-99: 0.08
+VaR with the paper's density rule (bootstrap width in brackets): ES-80: 6.8% (7.6%), ES-90: 5.4% (9.0%), ES-95: 3.5% (9.0%), ES-97.5: 2.2% (14.6%), ES-99: 1.4% (17.6%)
 saved fin_sweep_bootstrap.pdf and .png
-saved graphs_lt/fin_sweep_bootstrap_lt.pdf and .png (Lithuanian)
+saved graphs_lt/fin_sweep_bootstrap_lt.pdf and .png
 
 ==============================================================================
-PART 5 - BASEL PAIR: VaR-99 (Basel II) vs ES-97.5 (FRTB)
+PART 5 - REGULATORY PAIR: VaR-99 (Basel II) and ES-97.5 (current rules)
 ==============================================================================
-Measure Value (units of sigma) Rel. width (formula) Rel. width (bootstrap) Observations in the tail
- VaR-99                  2.819                13.6%                   9.3%                       67
-ES-97.5                  2.966                11.2%                  11.0%                      168
-ES-97.5 / VaR-99 = 1.052  (the Basel committee chose ES-97.5 to be close to VaR-99)
-matched capital: ES at tau = 0.9694 equals VaR-99
+              Measure  Level Value (units of sigma) Rel. width (formula) Rel. width (bootstrap) Observations in the tail
+               VaR-99 0.9900                  2.819                13.6%                   9.4%                       67
+              ES-97.5 0.9750                  2.966                11.2%                  11.2%                      168
+ES, capital of VaR-99 0.9694                  2.819                10.3%                  10.3%                      206
+bootstrap width of VaR for p from 0.989 to 0.991: 9.4% to 11.9%
 
 ==============================================================================
 PART 6 - SUBSAMPLES OF SIZE [250, 1000] (2000 each), reference = full sample
@@ -119,8 +131,4 @@ level
 0.990    47% (97%)  37% (88%)  36% (84%)  49% (85%)
 expected observations above the capital: ES-90: 37.0, ES-95: 17.3, ES-97.5: 7.9, ES-99: 3.7
 saved fin_subsamples.pdf and .png
-saved graphs_lt/fin_subsamples_lt.pdf and .png (Lithuanian)
-
-==============================================================================
-DONE - figures and tables saved in /home/claude/run2
-==============================================================================
+saved graphs_lt/fin_subsamples_lt.pdf and .png

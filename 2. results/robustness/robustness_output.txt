@@ -18,7 +18,7 @@ alpha n    level
 CHECK 2 - HILL ESTIMATES WITH 95% CONFIDENCE BANDS
 ==============================================================================
 saved rob_hill.pdf and .png
-saved graphs_lt/rob_hill_lt.pdf and .png (Lithuanian)
+saved graphs_lt/rob_hill_lt.pdf and .png
                               Data   k Hill 95% interval
                      Severe storms  20 2.55 [1.43, 3.67]
                      Severe storms  40 2.29 [1.58, 3.00]
@@ -79,8 +79,4 @@ check - bootstrap relative width (%):
   ES-95: GARCH(1,1): 9.0 / 8.9 / 9.5 / 12.7   GJR-GARCH(1,1): 9.2 / 9.2 / 10.0 / 14.0
   ES-97.5: GARCH(1,1): 14.6 / 11.2 / 11.6 / 17.1   GJR-GARCH(1,1): 16.2 / 12.0 / 12.9 / 18.7
   ES-99: GARCH(1,1): 17.6 / 15.9 / 15.8 / 21.6   GJR-GARCH(1,1): 22.0 / 17.3 / 18.0 / 27.9
-largest difference to fin_sweep.csv: 9.71e-17 (should be ~0)
-
-==============================================================================
-DONE - robustness figures and tables saved in /home/claude/run2
-==============================================================================
+largest difference to fin_sweep.csv: 8.33e-17 (should be ~0)

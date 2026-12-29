@@ -1,27 +1,27 @@
 """
-LITHUANIAN COPIES OF THE THESIS FIGURES
-=======================================
-Used by Master_thesis_code.py, simulation.py and financial_analysis.py.
-After a figure is saved in English as  name.pdf / name.png, save_lithuanian()
-translates every text in it (titles, axis labels, tick labels, legends, notes)
-and saves the same figure as  MASTER/graphs_lt/name_lt.pdf / name_lt.png.
+LITHUANIAN COPIES OF THE FIGURES
+================================
+The scripts draw their figures with English text. save_lithuanian() then translates
+every text in a figure (titles, axis labels, tick labels, legends, notes) and saves the
+same figure as graphs_lt/name_lt.pdf and .png. Only the text changes, not the data.
 
-- Translations are in the table TRANSLATIONS below: change a Lithuanian term
-  there and it changes in every figure.
-- Numbers get a decimal comma (0.975 -> 0,975), as Lithuanian requires.
-- Any text that is left in English is listed in lt_untranslated.txt, so nothing
-  slips through unnoticed.
+- All translations are in the dictionary TRANSLATIONS below. A term changed there
+  changes in every figure.
+- Numbers get a decimal comma (0.975 -> 0,975), as required in Lithuanian.
+- A text that is still in English is reported on the screen, so that a missing
+  translation is noticed.
+
+The functions are called through save_figure() in output_tools.py.
 """
 
-import os
 import re
 from pathlib import Path
-from matplotlib.text import Text
+
 from matplotlib.axis import Axis
+from matplotlib.text import Text
 from matplotlib.ticker import Formatter
 
-LT_FOLDER = "graphs_lt"       # Lithuanian figures are saved in this subfolder
-COLLECT_FILE = os.environ.get("LT_COLLECT")   # test runs only: list all figure texts
+FOLDER = Path(__file__).resolve().parent.parent / "graphs_lt"
 
 
 # ---------------------------------------------------------------------------
@@ -50,14 +50,14 @@ TRANSLATIONS = {
         "Kapitalas (standartizuotas nuostolis, $\\sigma_t$ vienetais)",
     "Relative width of 95% bootstrap CI": "95% savirankos PI santykinis plotis",
     "Relative width of 95% CI (formula)": "95% PI santykinis plotis (formulė)",
-    "VaR level p at this capital": "VaR lygis p, atitinkantis šį kapitalą",
-    "ES level τ at this capital": "ES lygis τ, atitinkantis šį kapitalą",
-    "Extremile level τ at this capital": "Ekstremilio lygis τ, atitinkantis šį kapitalą",
-    "Expectile level δ at this capital": "Ekspektilio lygis δ, atitinkantis šį kapitalą",
-    "VaR level at this capital": "VaR lygis, atitinkantis šį kapitalą",
-    "ES level at this capital": "ES lygis, atitinkantis šį kapitalą",
-    "Extremile level at this capital": "Ekstremilio lygis, atitinkantis šį kapitalą",
-    "Expectile level at this capital": "Ekspektilio lygis, atitinkantis šį kapitalą",
+    "VaR level p at this capital": "VaR lygmuo p, atitinkantis šį kapitalą",
+    "ES level τ at this capital": "ES lygmuo τ, atitinkantis šį kapitalą",
+    "Extremile level τ' at this capital": "Ekstremilio lygmuo τ', atitinkantis šį kapitalą",
+    "Expectile level δ at this capital": "Ekspektilio lygmuo δ, atitinkantis šį kapitalą",
+    "VaR level at this capital": "VaR lygmuo, atitinkantis šį kapitalą",
+    "ES level at this capital": "ES lygmuo, atitinkantis šį kapitalą",
+    "Extremile level at this capital": "Ekstremilio lygmuo, atitinkantis šį kapitalą",
+    "Expectile level at this capital": "Ekspektilio lygmuo, atitinkantis šį kapitalą",
     "reliable up to": "patikimas iki",
     "$bn": "mlrd. $",
     ("How to read this figure\n\nBottom axis: a capital requirement in $bn.\n"
@@ -69,7 +69,7 @@ TRANSLATIONS = {
      "observations lie above the capital, so the\nmeasure is not shown (same rule for all four)."):
     ("Kaip skaityti šį paveikslą\n\nApatinė ašis: kapitalo reikalavimas, mlrd. $.\n"
      "Kiekvienoje reikšmėje visi keturi matai\nsuderinti taip, kad duotų būtent šią sumą.\n\n"
-     "Viršutinė ašis (spalvota): lygis, kurio reikia\nkiekvienam matui šiai sumai, "
+     "Viršutinė ašis (spalvota): lygmuo, kurio reikia\nkiekvienam matui šiai sumai, "
      "pvz., VaR, kai p = 0.95.\n\nVertikali ašis: 95% pasikliautinojo intervalo\n"
      "santykinis plotis = (viršutinis − apatinis) / kapitalas.\nMažesnis – suma "
      "nustatoma tiksliau.\n\nUž brūkšninės vertikalios linijos virš kapitalo\n"
@@ -83,7 +83,7 @@ TRANSLATIONS = {
      "precise. Dotted: bootstrap width, as a check."):
     ("\n\nApatinė ašis: vienos dienos kapitalas tos dienos\nkintamumo vienetais; "
      "kapitalas = μ + $\\sigma_t$ × reikšmė.\nVisi keturi matai suderinti su šiuo kapitalu;\n"
-     "viršutinė ašis rodo kiekvieno mato lygį.\n\nVertikali ašis: asimptotinio 95% "
+     "viršutinė ašis rodo kiekvieno mato lygmenį.\n\nVertikali ašis: asimptotinio 95% "
      "intervalo\nsantykinis plotis (VaR – Hall–Sheather). Mažesnis –\n"
      "tikslesnis. Taškinė linija: savirankos plotis, patikrai."),
     "bootstrap (check)": "saviranka (patikra)",
@@ -190,7 +190,7 @@ TRANSLATIONS = {
     "Density (log scale)": "Tankis (logaritminė skalė)",
     "daily losses": "dienos nuostoliai",
     "normal, same mean and s.d.": "normalusis, tas pats vidurkis ir st. nuokrypis",
-    "dot-com": "dot-com burbulas",
+    "dot-com crash": "dot-com burbulo sprogimas",
     "financial crisis": "finansų krizė",
     "tariffs": "muitai",
 
@@ -226,7 +226,7 @@ TRANSLATIONS = {
     "Student-t of the GARCH fit: nu = ": "GARCH modelio Stjudento t: ν = ",
     "finite-variance boundary (2)": "baigtinės dispersijos riba (2)",
 
-    # ---- robustness.py: Hill estimates with confidence bands -----------------
+    # ---- robustness: Hill estimates with confidence bands --------------------
     "Tail index: Hill estimates with 95% confidence bands":
         "Uodegos indeksas: Hill įverčiai su 95% pasikliautinosiomis juostomis",
     "95% confidence band": "95% pasikliautinoji juosta",
@@ -235,7 +235,7 @@ TRANSLATIONS = {
     "S&P 500 GARCH residuals, loss tail": "S&P 500 GARCH liekanos, nuostolių uodega",
     "Severe storms": "Stiprios audros",
 
-    # ---- simulation.py, Part F: Student-t -------------------------------------
+    # ---- simulation: Student-t losses ----------------------------------------
     "Student-t: true statistical price at matched capital":
         "Stjudento t: tikroji statistinė kaina esant vienodam kapitalui",
     "dotted: asymptotic formula at the true distribution":
@@ -265,54 +265,36 @@ TRANSLATIONS = {
      "Basel one-year window."):
     (" atsitiktinių GARCH liekanų poimčių; ūsai – vidurinieji 95%. n = 250 – Bazelio "
      "vienerių metų langas."),
-
-    # ---- earlier storm figures (week 1 versions in graphs/) -------------------
-    "Capital ($bn, 2023)": "Kapitalas (mlrd. $, 2023 m. kainomis)",
-    "Capital requirement, expressed as the ES level giving the same capital":
-        "Kapitalo reikalavimas, išreikštas ES lygiu, duodančiu tą patį kapitalą",
-    "Capital level (equivalent ES level τ)": "Kapitalo lygis (atitinkamas ES lygis τ)",
-    "Relative width of 95% CI": "95% PI santykinis plotis",
-    "Statistical price of risk measures, severe storms (n = ":
-        "Rizikos matų statistinė kaina, stiprios audros (n = ",
-    "unreliable": "nepatikima",
-    "(grid mass < ": "(svorio dalis imtyje < ",
-    "Mean (flat)": "Vidurkis (pastovus svoris)",
-    "(unbounded spike)": "(neaprėžtas smaigalys)",
 }
 
-# patterns with numbers that change between runs (applied before TRANSLATIONS)
+# texts with numbers that depend on the data (translated before TRANSLATIONS)
 PATTERNS = [
     (r"n = (\d+) days, (\d{4}) to (\d{4}-\d{2})\.",
      r"imties dydis n = \1, laikotarpis \2–\3."),
 ]
 
 
-def _decimal_comma(s):
-    """Lithuanian number format: 20,000 -> 20 000 (thousands) and 0.975 -> 0,975."""
-    s = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "\u00a0", s)
-    return re.sub(r"(?<=\d)\.(?=\d)", ",", s)
+def decimal_comma(text):
+    """Lithuanian number format: 20,000 -> 20 000 and 0.975 -> 0,975."""
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "\u00a0", text)
+    return re.sub(r"(?<=\d)\.(?=\d)", ",", text)
 
 
-_ORDER = None
+# longest phrases first, so that a phrase is translated before the words inside it
+ORDER = sorted(TRANSLATIONS, key=len, reverse=True)
 
 
-def translate(s):
-    global _ORDER
-    if not s:
-        return s
-    if _ORDER is None:
-        _ORDER = sorted(TRANSLATIONS, key=len, reverse=True)
-    out = s
-    for pattern, repl in PATTERNS:
-        out = re.sub(pattern, repl, out)
-    for en in _ORDER:
-        if en in out:
-            out = out.replace(en, TRANSLATIONS[en])
-    return _decimal_comma(out)
+def translate(text):
+    """Translate one text of a figure."""
+    for pattern, replacement in PATTERNS:
+        text = re.sub(pattern, replacement, text)
+    for english in ORDER:
+        text = text.replace(english, TRANSLATIONS[english])
+    return decimal_comma(text)
 
 
-class _LTFormatter(Formatter):
-    """Wraps an axis' tick formatter: same ticks, Lithuanian text and decimal comma."""
+class LithuanianFormatter(Formatter):
+    """Wraps the formatter of an axis: the same ticks, but translated text."""
 
     def __init__(self, base):
         self.base = base
@@ -335,70 +317,38 @@ class _LTFormatter(Formatter):
         return translate(self.base.get_offset())
 
 
-def _collect(fig):
-    """Test mode: write every text of the figure to COLLECT_FILE."""
-    fig.canvas.draw()
-    texts = {t.get_text() for t in fig.findobj(Text) if t.get_text().strip()}
-    with open(COLLECT_FILE, "a", encoding="utf-8") as f:
-        for t in sorted(texts):
-            f.write(t.replace("\n", "\\n") + "\n")
-
-
-def save_lithuanian(fig, stem, dpi=300):
-    """Translate the (already saved) English figure in place and save name_lt.*"""
-    stem = Path(stem)
-    if COLLECT_FILE:
-        _collect(fig)
+def save_lithuanian(fig, name):
+    """Translate the figure and save it as graphs_lt/name_lt.pdf and .png. The figure
+    itself is changed, so the English version has to be saved before."""
     for axis in fig.findobj(Axis):
-        for getter, setter in ((axis.get_major_formatter, axis.set_major_formatter),
-                               (axis.get_minor_formatter, axis.set_minor_formatter)):
-            f = getter()
-            if not isinstance(f, _LTFormatter):
-                setter(_LTFormatter(f))
-    for t in fig.findobj(Text):
-        txt = t.get_text()
-        if txt:
-            t.set_text(translate(txt))
-    folder = Path(__file__).resolve().parent.parent / LT_FOLDER   # MASTER/graphs_lt
-    folder.mkdir(exist_ok=True)
+        axis.set_major_formatter(LithuanianFormatter(axis.get_major_formatter()))
+        axis.set_minor_formatter(LithuanianFormatter(axis.get_minor_formatter()))
+    for text in fig.findobj(Text):
+        if text.get_text():
+            text.set_text(translate(text.get_text()))
+    FOLDER.mkdir(exist_ok=True)
     for ext in ("pdf", "png"):
-        fig.savefig(folder / f"{stem.name}_lt.{ext}", dpi=dpi)
-    _report_untranslated(fig, stem)
-    print(f"saved {LT_FOLDER}/{stem.name}_lt.pdf and .png (Lithuanian)")
+        fig.savefig(FOLDER / f"{name}_lt.{ext}", dpi=300)
+    print(f"saved graphs_lt/{name}_lt.pdf and .png")
+    report_untranslated(fig, name)
 
 
-# words that may stay as they are in a Lithuanian figure
-_KEEP = {"VaR", "ES", "MINVAR", "PH", "COVID", "QQ", "GARCH", "AR", "S&P", "CI",
-         "D&Z", "Pareto", "Hill", "Student", "Hall", "Sheather", "Silverman",
-         "Basel", "FRTB", "NOAA", "Ljung", "Box", "ARCH", "LM", "bn", "mathdefault",
-         "sigma", "nu", "mu", "alpha", "tau", "delta", "x", "n", "a", "k", "t", "z",
-         "p", "e", "d", "u", "r", "f", "h", "B", "R", "C", "L", "Z", "M", "S", "P",
-         "times", "dot", "com", "Debrauwer", "kt", "pvz", "mlrd", "st", "steb", "Ekstr"}
+# ---------------------------------------------------------------------------
+# CHECK: IS ANY TEXT STILL IN ENGLISH?
+# ---------------------------------------------------------------------------
+WORD = r"[A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž]{2,}"
+# names, symbols and abbreviations that are the same in both languages
+KEEP = {"VaR", "ES", "COVID", "QQ", "GARCH", "AR", "Pareto", "Hill", "Hall", "Sheather", "Basel",
+        "mathdefault", "sigma", "nu", "mu", "times", "com", "dot", "Debrauwer", "kt", "pvz",
+        "mlrd", "st", "steb", "Ekstr"}
+LITHUANIAN_WORDS = {word.lower() for text in [*TRANSLATIONS.values(), *(r for _, r in PATTERNS)]
+                    for word in re.findall(WORD, text)}
 
 
-def _report_untranslated(fig, stem):
-    """List texts that still contain English words, so they can be added above."""
+def report_untranslated(fig, name):
+    """Print the texts that contain a word which is in neither of the two lists."""
     fig.canvas.draw()
-    left = set()
-    for t in fig.findobj(Text):
-        for w in re.findall(r"[A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž]{2,}", t.get_text()):
-            if w not in _KEEP and not _is_lithuanian(w):
-                left.add(t.get_text())
-                break
-    if left:
-        with open(Path(__file__).resolve().parent.parent / LT_FOLDER / "lt_untranslated.txt",
-                  "a", encoding="utf-8") as f:
-            for t in sorted(left):
-                f.write(f"{stem.name}: {t!r}\n")
-
-
-_LT_WORDS = None
-
-
-def _is_lithuanian(word):
-    global _LT_WORDS
-    if _LT_WORDS is None:
-        lt_texts = list(TRANSLATIONS.values()) + [repl for _, repl in PATTERNS]
-        _LT_WORDS = {w.lower() for v in lt_texts
-                     for w in re.findall(r"[A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž]{2,}", v)}
-    return word.lower() in _LT_WORDS
+    for text in {t.get_text() for t in fig.findobj(Text)}:
+        words = re.findall(WORD, text)
+        if any(w not in KEEP and w.lower() not in LITHUANIAN_WORDS for w in words):
+            print(f"  not translated in {name}: {text!r}")
